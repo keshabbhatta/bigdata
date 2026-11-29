@@ -15,7 +15,10 @@ import { Conflicts } from './pages/Conflicts.jsx';
 import { MyHealth } from './pages/MyHealth.jsx';
 
 // Charts and the admin screen are loaded on demand to keep the first download small.
-const Analytics = lazy(() => import('./pages/Analytics.jsx').then((m) => ({ default: m.Analytics })));
+// Analytics is not part of the offline copy (it needs the server for its numbers). If it is
+// opened with no connection before it was ever loaded, show a clear message instead of failing.
+const Analytics = lazy(() => import('./pages/Analytics.jsx').then((m) => ({ default: m.Analytics }))
+  .catch(() => import('./components/NeedsInternet.jsx').then((m) => ({ default: m.NeedsInternet }))));
 const Admin = lazy(() => import('./pages/Admin.jsx').then((m) => ({ default: m.Admin })));
 const Home = lazy(() => import('./pages/Home.jsx').then((m) => ({ default: m.Home })));
 const ProblemDetail = lazy(() => import('./pages/ProblemDetail.jsx').then((m) => ({ default: m.ProblemDetail })));

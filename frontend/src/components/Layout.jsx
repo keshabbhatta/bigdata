@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { useAuth, isStaff, ROLE_NAMES } from '../context/AuthContext.jsx';
 import { useSync } from '../context/SyncContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { OFFLINE_READY_EVENT } from '../offline/serviceWorker.js';
 import { SignalRibbon } from './SignalRibbon.jsx';
 import { cx } from './ui.jsx';
 import { scopesLabel, relativeTime, nameParts } from '../utils/format.js';
@@ -151,6 +153,13 @@ function NavLinks({ items, mobile }) {
 export function Layout() {
   const { user } = useAuth();
   const location = useLocation();
+  const toast = useToast();
+  // Tell the user once, the moment the whole app is saved on this phone.
+  useEffect(() => {
+    const ready = () => toast(t('Sewika is saved on this phone. It now opens and works with no internet.'), 'ok');
+    window.addEventListener(OFFLINE_READY_EVENT, ready);
+    return () => window.removeEventListener(OFFLINE_READY_EVENT, ready);
+  }, [toast]);
   const patient = user.role === 'patient';
 
   const items = patient

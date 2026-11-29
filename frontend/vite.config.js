@@ -13,7 +13,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
-      includeAssets: ['icons/*.png', 'favicon.svg'],
+      // Every file is listed once by globPatterns below (no duplicate downloads).
+      includeAssets: [],
+      includeManifestIcons: false,
       manifest: {
         name: 'Sewika',
         short_name: 'Sewika',
@@ -31,10 +33,23 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Take control of the open page as soon as the offline copy is saved. Without this the
+        // page that installed the app keeps using the network until it is reloaded, so a
+        // volunteer who loses signal right after the first visit could not open new screens.
+        clientsClaim: true,
+        skipWaiting: true,
         // Photos are NOT downloaded when the app installs (that would cost phones megabytes on 2G);
         // each photo is saved the first time it is shown and then works offline.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Not needed to work offline: the share picture for WhatsApp/Facebook and the charts
+        // screen (it needs the server for its numbers). The charts code is saved the first time
+        // it is opened, by the runtime rule below.
+        globIgnores: ['og-image.png', '**/Analytics-*.js'],
         runtimeCaching: [{
+          urlPattern: ({ url }) => url.pathname.startsWith('/assets/'),
+          handler: 'CacheFirst', // file names contain a hash, so a saved copy never goes stale
+          options: { cacheName: 'app-extra', expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 90 } },
+        }, {
           urlPattern: ({ url }) => url.pathname.startsWith('/images/'),
           handler: 'CacheFirst',
           options: { cacheName: 'photos', expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 60 } },

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, CheckCircle2, Download } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getMeta } from '../offline/indexedDB.js';
 import { deviceId, clock } from '../offline/device.js';
@@ -41,6 +41,13 @@ export function SyncStatus() {
   return (
     <>
       <PageHead title={t('Sync status')} subtitle={t('Changes are saved on this phone first, then sent to the server when there is a connection. Nothing is marked as sent until the server confirms it.')} />
+      <p className={cx('mb-4 flex items-start gap-2 rounded-xl border px-4 py-3 text-sm',
+        s.offlineReady ? 'border-pine/25 bg-pine-wash text-pine-deep' : 'border-marigold/40 bg-marigold-wash text-marigold-deep')}>
+        {s.offlineReady ? <CheckCircle2 size={18} className="mt-0.5 flex-none" /> : <Download size={18} className="mt-0.5 flex-none" />}
+        {s.offlineReady
+          ? t('Ready to work offline: the app is saved on this phone and opens with no internet.')
+          : t('Saving the app on this phone for offline use. Keep the internet on for a moment.')}
+      </p>
 
       <div className={cx(
         'relative mb-5 grid items-center gap-3 overflow-hidden rounded-2xl px-7 py-6.5 text-white md:grid-cols-[auto_1fr_auto] md:gap-6',

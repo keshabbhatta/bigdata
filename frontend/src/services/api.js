@@ -23,7 +23,7 @@ async function gzip(text) {
 /**
  * @returns {Promise<any>} parsed JSON. Adds `__stats` for sync requests.
  */
-export async function request(path, { method, body, compress = false, auth = true } = {}) {
+export async function request(path, { method, body, compress = false, auth = true, timeout = 25000 } = {}) {
   const headers = { 'X-Device-Id': deviceId, 'X-App-Version': APP_VERSION, 'X-Pending-Count': String(pendingCountHeader) };
   if (auth && token) headers.Authorization = `Bearer ${token}`;
   let payload;
@@ -44,11 +44,17 @@ export async function request(path, { method, body, compress = false, auth = tru
   await simulate(sentBytes);
   let res;
   try {
-    res = await fetch(`${BASE}/api${path}`, { method: method || (body !== undefined ? 'POST' : 'GET'), headers, body: payload });
-  } catch {
-    throw new OfflineError('Server not reachable');
+    res = await fetch(`${BASE}/api${path}`, {
+      method: method || (body !== undefined ? 'POST' : 'GET'), headers, body: payload,
+      // A weak 2G signal can leave a request hanging for minutes. Give up after a while and
+      // treat it like no connection: the change stays safely in the outbox and is sent later.
+      signal: AbortSignal.timeout ? AbortSignal.timeout(timeout) : undefined,
+    });
+  } catch (err) {
+    throw new OfflineError(err?.name === 'TimeoutError' ? 'Connection too slow' : 'Server not reachable');
   }
-  const text = await res.text();
+  let text;
+  try { text = await res.text(); } catch { throw new OfflineError('Connection dropped'); }
   await simulate(text.length);
   let json = {};
   try { json = text ? JSON.parse(text) : {}; } catch { /* non-JSON */ }
@@ -65,8 +71,8 @@ export const api = {
   register: (form) => request('/auth/register', { body: form, auth: false }),
   me: () => request('/auth/me'),
   authConfig: () => request('/auth/config', { auth: false }),
-  push: (events) => request('/sync/push', { body: { events }, compress: true }),
-  pull: (since, limit = 300) => request('/sync/pull', { body: { since, limit } }),
+  push: (events) => request('/sync/push', { body: { events }, compress: true, timeout: 45000 }),
+  pull: (since, limit = 300) => request('/sync/pull', { body: { since, limit }, timeout: 45000 }),
   syncStatus: () => request('/sync/status'),
   conflicts: (status = 'open') => request(`/conflicts?status=${status}`),
   resolveConflict: (id, value, note) => request(`/conflicts/${id}/resolve`, { body: { value, note } }),

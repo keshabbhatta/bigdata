@@ -3,6 +3,16 @@
 // from the cache, so the app opens even with no connection at all.
 import { registerSW } from 'virtual:pwa-register';
 
+export const OFFLINE_READY_KEY = 'rh.offlineReady';
+export const OFFLINE_READY_EVENT = 'sewika:offline-ready';
+
+/** True once the whole app has been saved on this device and can open with no internet. */
+export function isOfflineReady() {
+  try {
+    return Boolean(localStorage.getItem(OFFLINE_READY_KEY)) && Boolean(navigator.serviceWorker?.controller);
+  } catch { return false; }
+}
+
 export function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   registerSW({
@@ -17,7 +27,8 @@ export function registerServiceWorker() {
       document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
     },
     onOfflineReady() {
-      console.info('[pwa] App is ready to work offline');
+      try { localStorage.setItem(OFFLINE_READY_KEY, String(Date.now())); } catch { /* private mode */ }
+      window.dispatchEvent(new Event(OFFLINE_READY_EVENT));
     },
     onRegisterError(err) {
       console.warn('[pwa] Service worker registration failed', err);

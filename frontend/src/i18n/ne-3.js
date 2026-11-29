@@ -491,4 +491,13 @@ export default {
   "A baby receives polio vaccine drops in the mouth.": "बच्चाको मुखमा पोलियो खोपको थोपा दिइँदै।",
   "Polio drops during routine vaccination in Pokhara.": "पोखरामा नियमित खोपका क्रममा पोलियो थोपा।",
   "Sewika home page": "सेविकाको गृहपृष्ठ",
+
+  // Offline readiness
+  "Sewika is saved on this phone. It now opens and works with no internet.": "सेविका यो फोनमा सुरक्षित भयो। अब इन्टरनेट बिना पनि खुल्छ र चल्छ।",
+  "Ready to work offline: the app is saved on this phone and opens with no internet.": "अफलाइन काम गर्न तयार: एप यो फोनमा सुरक्षित छ र इन्टरनेट बिना पनि खुल्छ।",
+  "Saving the app on this phone for offline use. Keep the internet on for a moment.": "अफलाइन प्रयोगका लागि एप यो फोनमा सुरक्षित गरिँदैछ। केही बेर इन्टरनेट खुला राख्नुहोस्।",
+  "This screen needs the internet": "यो स्क्रिनलाई इन्टरनेट चाहिन्छ",
+  "Analytics are calculated on the server. Patients, pregnancies, visits and syncing all keep working offline.": "विश्लेषण सर्भरमा गणना हुन्छ। बिरामी, गर्भावस्था, भेट र सिंक सबै अफलाइनमा पनि चलिरहन्छन्।",
+  "Try again": "फेरि प्रयास गर्नुहोस्",
+  "Back to dashboard": "ड्यासबोर्डमा फर्कनुहोस्",
 };
