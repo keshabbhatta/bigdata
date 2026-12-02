@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Footprints, Stethoscope, HeartPulse, Eye, EyeOff, WifiOff, Check, Circle, MailCheck } from 'lucide-react';
+import { Footprints, Stethoscope, HeartPulse, Eye, EyeOff, WifiOff, Check, Circle, MailCheck, KeyRound, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useAuth, ROLE_TABS } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 import { Photo } from '../components/Photo.jsx';
@@ -136,7 +136,122 @@ function GoogleSignIn({ tab, signupRef, onError, onBusy, onPending }) {
   );
 }
 
-function SignInForm({ tab, onError, error }) {
+/** The password rules, ticked off as the person types. */
+function PasswordRules({ password }) {
+  return (
+    <ul className="mt-1 grid grid-cols-1 gap-x-3 gap-y-0.5 text-[13px] sm:grid-cols-2" aria-label={t('Password rules')}>
+      {passwordChecks(password).map((c) => (
+        <li key={c.label} className={cx('flex items-center gap-1.5', c.ok ? 'text-pine' : 'text-ink-soft')}>
+          {c.ok ? <Check size={14} /> : <Circle size={10} className="mx-0.5" />} {t(c.label)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Forgot password: 1) email -> a 6-digit code is emailed; 2) code + new password.
+ * Needs an internet connection (the code travels by email).
+ */
+function ForgotPassword({ initialEmail, onDone, onBack }) {
+  const [step, setStep] = useState('email');
+  const [email, setEmail] = useState(initialEmail || '');
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [wait, setWait] = useState(0); // seconds until "Send a new code" is allowed
+
+  useEffect(() => {
+    if (!wait) return undefined;
+    const timer = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+
+  const fail = (err) => setError(err.offline ? t('Changing a password needs an internet connection.') : tMsg(err.message));
+
+  const sendCode = async (e) => {
+    e?.preventDefault();
+    setError('');
+    if (!isEmailFormat(email)) return setError(t('Enter a valid email address, for example name@gmail.com.'));
+    setBusy(true);
+    try {
+      const r = await api.forgotPassword(email.trim(), getLang());
+      setInfo(tMsg(r.message));
+      setStep('code');
+      setWait(60);
+    } catch (err) { fail(err); } finally { setBusy(false); }
+    return undefined;
+  };
+
+  const change = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (code.replace(/\D/g, '').length !== 6) return setError(t('Enter the 6-digit code from the email.'));
+    const problems = passwordProblems(password);
+    if (problems.length) return setError(tMsg(problems[0]));
+    if (password !== confirm) return setError(t('The two passwords do not match.'));
+    setBusy(true);
+    try {
+      const r = await api.resetWithCode(email.trim(), code, password);
+      onDone(tMsg(r.message));
+    } catch (err) { fail(err); } finally { setBusy(false); }
+    return undefined;
+  };
+
+  return (
+    <div className="mt-5">
+      <button type="button" onClick={onBack} className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-pine hover:underline">
+        <ArrowLeft size={16} /> {t('Back to sign in')}
+      </button>
+      {step === 'email' ? (
+        <form onSubmit={sendCode} className="mt-4 flex flex-col gap-4" noValidate>
+          <p className="text-[15px] text-ink-2">{t('Type the email address of your account. We will send you a 6-digit code to set a new password.')}</p>
+          <Field label={t('Email')}>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" inputMode="email" autoFocus required />
+          </Field>
+          {error && <div role="alert" className="rounded-md bg-lali-wash px-3.5 py-2.5 text-sm text-lali-deep">{error}</div>}
+          <Button type="submit" disabled={busy} className="h-[46px]">{busy ? t('Sending…') : t('Send code')}</Button>
+        </form>
+      ) : (
+        <form onSubmit={change} className="mt-4 flex flex-col gap-4" noValidate>
+          {info && (
+            <div role="status" className="flex items-start gap-2 rounded-md border border-pine/25 bg-pine-wash px-3.5 py-2.5 text-sm text-pine-deep">
+              <MailCheck size={17} className="mt-0.5 flex-none" /> <span>{info} <b className="break-all">{email}</b></span>
+            </div>
+          )}
+          <Field label={t('6-digit code')} note={t('Look in your inbox, and in the Spam folder too.')}>
+            <Input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              inputMode="numeric" autoComplete="one-time-code" placeholder="••••••" autoFocus
+              className="text-center font-mono text-[24px] tracking-[0.5em]" />
+          </Field>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="reset-password" className="text-[13px] font-semibold text-ink-2">{t('New password')}</label>
+            <PasswordInput id="reset-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+            <PasswordRules password={password} />
+          </div>
+          <Field label={t('Repeat password')}>
+            <PasswordInput id="reset-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+          </Field>
+          {error && <div role="alert" className="rounded-md bg-lali-wash px-3.5 py-2.5 text-sm text-lali-deep">{error}</div>}
+          <Button type="submit" disabled={busy} className="h-[46px]">{busy ? t('Saving…') : t('Change password')}</Button>
+          <p className="text-center text-sm text-ink-soft">
+            {t('No email?')}{' '}
+            {wait > 0
+              ? <span>{t('You can ask for a new code in {n} seconds.', { n: wait })}</span>
+              : <button type="button" onClick={sendCode} disabled={busy} className="cursor-pointer font-semibold text-pine hover:underline">{t('Send a new code')}</button>}
+            {' · '}
+            <button type="button" onClick={() => { setStep('email'); setError(''); setCode(''); }} className="cursor-pointer font-semibold text-pine hover:underline">{t('Change email')}</button>
+          </p>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function SignInForm({ tab, onError, error, onForgot }) {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
@@ -166,6 +281,10 @@ function SignInForm({ tab, onError, error }) {
         <div className="flex flex-col gap-1.5">
           <label htmlFor="login-password" className="text-[13px] font-semibold text-ink-2">{t('Password')}</label>
           <PasswordInput id="login-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          <button type="button" onClick={() => onForgot(username.includes('@') ? username.trim() : '')}
+            className="inline-flex cursor-pointer items-center gap-1.5 self-end text-[14px] font-semibold text-pine hover:underline">
+            <KeyRound size={15} /> {t('Forgot password?')}
+          </button>
         </div>
         {error && <div role="alert" className="rounded-md bg-lali-wash px-3.5 py-2.5 text-sm text-lali-deep">{error}</div>}
         <Button type="submit" disabled={busy} className="h-[46px]">{busy ? t('Signing in…') : t('Sign in')}</Button>
@@ -199,7 +318,6 @@ function SignUpForm({ tab, signupRef, onPending, onError, error }) {
   const [busy, setBusy] = useState(false);
   const needsWard = tab !== 'doctor';
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const checks = passwordChecks(f.password);
   const where = () => (needsWard ? { ward: f.ward } : { area: f.area || NATION });
   // Google sign-up on this screen uses the ward / area chosen here.
   signupRef.current = () => {
@@ -251,13 +369,7 @@ function SignUpForm({ tab, signupRef, onPending, onError, error }) {
       <div className="flex flex-col gap-1.5">
         <label htmlFor="signup-password" className="text-[13px] font-semibold text-ink-2">{t('Password')}</label>
         <PasswordInput id="signup-password" value={f.password} onChange={set('password')} autoComplete="new-password" />
-        <ul className="mt-1 grid grid-cols-1 gap-x-3 gap-y-0.5 text-[13px] sm:grid-cols-2" aria-label={t('Password rules')}>
-          {checks.map((c) => (
-            <li key={c.label} className={cx('flex items-center gap-1.5', c.ok ? 'text-pine' : 'text-ink-soft')}>
-              {c.ok ? <Check size={14} /> : <Circle size={10} className="mx-0.5" />} {t(c.label)}
-            </li>
-          ))}
-        </ul>
+        <PasswordRules password={f.password} />
       </div>
       <Field label={t('Repeat password')}>
         <PasswordInput id="signup-confirm" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" />
@@ -280,6 +392,8 @@ export function Login() {
   const [mode, setMode] = useState(() => (params.get('mode') === 'signup' ? 'signup' : 'signin'));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [flash, setFlash] = useState(''); // e.g. "Your password has been changed"
+  const [forgotEmail, setForgotEmail] = useState('');
   const [, setBusy] = useState(false);
   const signupRef = useRef(null);
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -289,7 +403,7 @@ export function Login() {
 
   const chooseTab = (id) => { setTab(id); setError(''); setNotice(''); localStorage.setItem('rh.loginTab', id); };
   const switchMode = (m) => {
-    setMode(m); setError(''); setNotice('');
+    setMode(m); setError(''); setNotice(''); if (m !== 'signin') setFlash('');
     setParams(m === 'signup' ? { mode: 'signup' } : {}, { replace: true });
   };
   const active = TABS.find((tb) => tb.id === tab) || TABS[0];
@@ -319,14 +433,32 @@ export function Login() {
 
       <div className="mx-auto flex w-full max-w-[480px] animate-rise flex-col justify-center px-6 py-8 md:p-12">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <Segmented label={t('Sign in or create an account')} value={mode} onChange={switchMode}
+          <Segmented label={t('Sign in or create an account')} value={mode === 'forgot' ? 'signin' : mode} onChange={switchMode}
             options={[{ value: 'signin', label: t('I have an account') }, { value: 'signup', label: t('I am new here') }]} />
           <LanguageSwitcher />
         </div>
+        {mode === 'forgot' ? (
+          <>
+            <h2 className="font-condensed text-[30px] font-semibold">{t('Forgot your password?')}</h2>
+            {offline && (
+              <div className="mt-3 flex items-start gap-2 rounded-md bg-marigold-wash px-3 py-2.5 text-sm text-marigold-deep">
+                <WifiOff size={16} className="mt-0.5 flex-none" /> {t('Changing a password needs an internet connection.')}
+              </div>
+            )}
+            <ForgotPassword initialEmail={forgotEmail} onBack={() => switchMode('signin')}
+              onDone={(msg) => { switchMode('signin'); setFlash(msg); }} />
+          </>
+        ) : (
+        <>
         <h2 className="font-condensed text-[30px] font-semibold">{mode === 'signin' ? t('Sign in') : t('Create an account')}</h2>
         <p className="mt-1 text-sm text-ink-soft">
           {mode === 'signin' ? t('Welcome back. Sign in with your email or username.') : t('New to Sewika? Choose who you are, then fill in your details.')}
         </p>
+        {flash && mode === 'signin' && (
+          <div role="status" className="mt-4 flex items-start gap-2 rounded-md border border-pine/25 bg-pine-wash px-3.5 py-3 text-sm font-semibold text-pine-deep">
+            <CheckCircle2 size={18} className="mt-0.5 flex-none" /> {flash}
+          </div>
+        )}
 
         <div role="tablist" aria-label={t('I am a')} className="mt-5 grid grid-cols-3 gap-1 rounded-[10px] bg-line-soft p-1">
           {TABS.map((tb) => (
@@ -358,7 +490,7 @@ export function Login() {
         ) : (
           <>
             {mode === 'signin'
-              ? <SignInForm key={tab} tab={tab} error={error} onError={setError} />
+              ? <SignInForm key={tab} tab={tab} error={error} onError={setError} onForgot={(em) => { setForgotEmail(em); setFlash(''); setError(''); setMode('forgot'); }} />
               : <SignUpForm key={tab} tab={tab} signupRef={signupRef} error={error} onError={setError} onPending={setNotice} />}
 
             <div className="my-5 flex items-center gap-3 text-[13px] text-ink-soft">
@@ -374,6 +506,8 @@ export function Login() {
               )}
             </p>
           </>
+        )}
+        </>
         )}
       </div>
     </div>

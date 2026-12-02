@@ -25,6 +25,8 @@ api.get('/health', (_req, res) => res.json({
 api.post('/auth/login', h(auth.login));
 api.post('/auth/google', h(auth.googleLogin));
 api.post('/auth/register', h(auth.register));
+api.post('/auth/forgot', h(auth.forgotPassword));
+api.post('/auth/reset', h(auth.resetPasswordWithCode));
 api.get('/auth/config', auth.authConfig);
 api.get('/auth/me', requireAuth, auth.me);
 

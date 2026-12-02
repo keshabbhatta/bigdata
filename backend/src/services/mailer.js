@@ -1,0 +1,56 @@
+// Sends email (used for the "Forgot password" codes).
+//
+// Choose ONE way in the environment:
+//   1. Brevo (free, 300 emails a day, works on Render):
+//        BREVO_API_KEY=xkeysib-...   MAIL_FROM=you@gmail.com (a sender verified in Brevo)
+//   2. Any SMTP server, e.g. Gmail with an app password (good on your own computer):
+//        SMTP_HOST=smtp.gmail.com  SMTP_PORT=465  SMTP_USER=you@gmail.com  SMTP_PASS=<16-letter app password>
+//        MAIL_FROM=you@gmail.com
+//   3. Testing only: MAIL_DEV_LOG=true prints the email in the server log instead of sending it.
+// MAIL_FROM_NAME sets the sender name (default "Sewika").
+import nodemailer from 'nodemailer';
+
+const from = () => ({ email: process.env.MAIL_FROM || process.env.SMTP_USER || '', name: process.env.MAIL_FROM_NAME || 'Sewika' });
+
+export function mailMethod() {
+  if (process.env.BREVO_API_KEY && from().email) return 'brevo';
+  if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) return 'smtp';
+  if (process.env.MAIL_DEV_LOG === 'true') return 'log';
+  return null;
+}
+
+let transport;
+function smtp() {
+  if (!transport) {
+    const port = Number(process.env.SMTP_PORT) || 465;
+    transport = nodemailer.createTransport({
+      host: process.env.SMTP_HOST, port, secure: port === 465,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
+    });
+  }
+  return transport;
+}
+
+/** Sends one email. Throws when the provider refuses it. */
+export async function sendMail({ to, toName, subject, text, html }) {
+  const method = mailMethod();
+  if (!method) throw new Error('Email sending is not set up');
+  if (method === 'log') {
+    console.log(`[mail] (MAIL_DEV_LOG) to=${to} subject="${subject}"\n${text}`);
+    return { via: 'log' };
+  }
+  if (method === 'brevo') {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ sender: from(), to: [{ email: to, name: toName || to }], subject, htmlContent: html, textContent: text }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error(`Brevo refused the email (${res.status}): ${(await res.text()).slice(0, 200)}`);
+    return { via: 'brevo' };
+  }
+  const f = from();
+  await smtp().sendMail({ from: `"${f.name}" <${f.email}>`, to, subject, text, html });
+  return { via: 'smtp' };
+}

@@ -26,3 +26,7 @@ services:
         sync: false          # optional: Continue with Google
       - key: GOOGLE_SITE_VERIFICATION
         sync: false          # optional: the code from Google Search Console (HTML tag method)
+      - key: BREVO_API_KEY
+        sync: false          # "Forgot password" emails: API key from brevo.com (SMTP & API → API keys)
+      - key: MAIL_FROM
+        sync: false          # the sender address you verified in Brevo, e.g. your Gmail

@@ -2,6 +2,8 @@ import bcrypt from 'bcryptjs';
 import { query } from '../database/pool.js';
 import { signToken, audit } from '../middleware/auth.js';
 import { registerAccount, pendingMessage, SIGNUP_ROLES } from '../services/accountService.js';
+import { requestReset, confirmReset } from '../services/passwordReset.js';
+import { mailMethod } from '../services/mailer.js';
 
 // Very small in-memory rate limits per IP: 10 FAILED sign-ins per minute, 10 sign-ups per hour.
 const limiter = (windowMs, max) => {
@@ -14,6 +16,8 @@ const limiter = (windowMs, max) => {
 const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.ip);
 const failedLogins = limiter(60_000, 10);
 const signups = limiter(3_600_000, 10);
+const resetRequests = limiter(15 * 60_000, 8);
+const resetTries = limiter(15 * 60_000, 20);
 
 const publicUser = (u) => ({ id: u.id, username: u.username, name: u.full_name, role: u.role, wards: u.wards, patientId: u.patient_id || null });
 
@@ -86,9 +90,26 @@ export async function googleLogin(req, res) {
 }
 
 export function authConfig(_req, res) {
-  res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null });
+  res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null, passwordReset: Boolean(mailMethod()) });
 }
 
 export function me(req, res) {
   res.json({ user: req.user });
+}
+
+// Forgot password, step 1: email a 6-digit code to the account's address.
+export async function forgotPassword(req, res) {
+  const ip = clientIp(req);
+  if (resetRequests.blocked(ip)) return res.status(429).json({ error: 'Too many requests from this network. Wait 15 minutes and try again.' });
+  resetRequests.record(ip);
+  res.json(await requestReset(req.body?.email, req.body?.lang, ip));
+}
+
+// Forgot password, step 2: the code from the email plus the new password.
+export async function resetPasswordWithCode(req, res) {
+  const ip = clientIp(req);
+  if (resetTries.blocked(ip)) return res.status(429).json({ error: 'Too many tries from this network. Wait 15 minutes and try again.' });
+  resetTries.record(ip);
+  const { email, code, password } = req.body || {};
+  res.json(await confirmReset(email, code, password, ip));
 }

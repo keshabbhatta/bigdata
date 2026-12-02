@@ -5,7 +5,9 @@
   "type": "module",
   "description": "Sewika API: authentication, synchronization engine, conflict resolution, outbox to Kafka",
   "main": "src/server.js",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
@@ -25,6 +27,7 @@
     "kafkajs": "^2.2.4",
     "minio": "^8.0.2",
     "morgan": "^1.10.0",
+    "nodemailer": "^6.10.1",
     "pg": "^8.13.1",
     "prom-client": "^15.1.3"
   }

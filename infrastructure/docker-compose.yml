@@ -45,6 +45,16 @@ x-api: &api
     MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
     AUTO_FAILOVER: "true"
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    # "Forgot password" emails (see backend/src/services/mailer.js). Without a provider,
+    # the local stack prints the email in the API log (MAIL_DEV_LOG) so the flow can be tried.
+    BREVO_API_KEY: ${BREVO_API_KEY:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+    MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Sewika}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-465}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASS: ${SMTP_PASS:-}
+    MAIL_DEV_LOG: ${MAIL_DEV_LOG:-true}
     SEED_DEMO_DATA: "true"
     SERVE_FRONTEND: "false"
 
