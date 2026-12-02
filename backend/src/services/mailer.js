@@ -10,13 +10,20 @@
 // MAIL_FROM_NAME sets the sender name (default "Sewika").
 import nodemailer from 'nodemailer';
 
-const from = () => ({ email: process.env.MAIL_FROM || process.env.SMTP_USER || '', name: process.env.MAIL_FROM_NAME || 'Sewika' });
+const clean = (v) => String(v || '').trim().replace(/^["']|["']$/g, '').trim();
+const from = () => ({ email: clean(process.env.MAIL_FROM || process.env.SMTP_USER), name: clean(process.env.MAIL_FROM_NAME) || 'Sewika' });
 
 export function mailMethod() {
-  if (process.env.BREVO_API_KEY && from().email) return 'brevo';
+  if (clean(process.env.BREVO_API_KEY) && from().email) return 'brevo';
   if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) return 'smtp';
   if (process.env.MAIL_DEV_LOG === 'true') return 'log';
   return null;
+}
+
+/** Which mail settings the server can see (names only, never their values) - for setup help. */
+export function mailSettingsSeen() {
+  const has = (k) => Boolean((process.env[k] || '').trim());
+  return { BREVO_API_KEY: has('BREVO_API_KEY'), MAIL_FROM: has('MAIL_FROM'), SMTP_HOST: has('SMTP_HOST') };
 }
 
 let transport;
@@ -43,7 +50,7 @@ export async function sendMail({ to, toName, subject, text, html }) {
   if (method === 'brevo') {
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
-      headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'api-key': clean(process.env.BREVO_API_KEY), 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ sender: from(), to: [{ email: to, name: toName || to }], subject, htmlContent: html, textContent: text }),
       signal: AbortSignal.timeout(15_000),
     });

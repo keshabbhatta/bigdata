@@ -3,7 +3,7 @@ import { query } from '../database/pool.js';
 import { signToken, audit } from '../middleware/auth.js';
 import { registerAccount, pendingMessage, SIGNUP_ROLES } from '../services/accountService.js';
 import { requestReset, confirmReset } from '../services/passwordReset.js';
-import { mailMethod } from '../services/mailer.js';
+import { mailMethod, mailSettingsSeen } from '../services/mailer.js';
 
 // Very small in-memory rate limits per IP: 10 FAILED sign-ins per minute, 10 sign-ups per hour.
 const limiter = (windowMs, max) => {
@@ -90,7 +90,7 @@ export async function googleLogin(req, res) {
 }
 
 export function authConfig(_req, res) {
-  res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null, passwordReset: Boolean(mailMethod()) });
+  res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null, passwordReset: Boolean(mailMethod()), mailSettingsSeen: mailSettingsSeen() });
 }
 
 export function me(req, res) {
