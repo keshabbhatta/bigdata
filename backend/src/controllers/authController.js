@@ -3,7 +3,7 @@ import { query } from '../database/pool.js';
 import { signToken, audit, forgetUser } from '../middleware/auth.js';
 import { registerAccount, pendingMessage, SIGNUP_ROLES, chooseOwnWard } from '../services/accountService.js';
 import { requestReset, confirmReset } from '../services/passwordReset.js';
-import { mailMethod, mailSettingsSeen, lastMailError } from '../services/mailer.js';
+import { mailMethod, mailSettingsSeen, lastMailError, checkMailSetup } from '../services/mailer.js';
 
 // Very small in-memory rate limits per IP: 10 FAILED sign-ins per minute, 10 sign-ups per hour.
 const limiter = (windowMs, max) => {
@@ -123,4 +123,9 @@ export async function chooseWard(req, res) {
   forgetUser(user.id);
   await audit({ id: user.id, username: user.username }, 'auth.choose_ward', user.username, { wards: user.wards }, clientIp(req));
   res.json({ user: publicUser(user) });
+}
+
+// Setup help: does the email provider accept our settings? (No email is sent.)
+export async function mailCheck(_req, res) {
+  res.json({ ...(await checkMailSetup()), lastMailError: lastMailError() });
 }

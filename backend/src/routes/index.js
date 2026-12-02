@@ -28,6 +28,7 @@ api.post('/auth/register', h(auth.register));
 api.post('/auth/forgot', h(auth.forgotPassword));
 api.post('/auth/reset', h(auth.resetPasswordWithCode));
 api.get('/auth/config', auth.authConfig);
+api.get('/auth/mail-check', h(auth.mailCheck));
 api.get('/auth/me', requireAuth, auth.me);
 api.post('/auth/me/ward', requireAuth, h(auth.chooseWard));
 

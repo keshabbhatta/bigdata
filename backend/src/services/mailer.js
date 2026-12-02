@@ -30,6 +30,29 @@ export function mailSettingsSeen() {
   return { BREVO_API_KEY: has('BREVO_API_KEY'), MAIL_FROM: has('MAIL_FROM'), SMTP_HOST: has('SMTP_HOST') };
 }
 
+/**
+ * Asks the provider whether the settings work, without sending an email (Brevo: GET /account).
+ * Answers at most once a minute. Returns only ok / status / Brevo's reason - never the key.
+ */
+let lastCheck = null;
+export async function checkMailSetup() {
+  if (lastCheck && Date.now() - lastCheck.time < 60_000) return lastCheck.result;
+  let result;
+  const method = mailMethod();
+  if (method !== 'brevo') result = { method, ok: Boolean(method), note: method ? 'Only Brevo can be checked without sending.' : 'No email provider is set.' };
+  else {
+    try {
+      const res = await fetch('https://api.brevo.com/v3/account', { headers: { 'api-key': clean(process.env.BREVO_API_KEY), Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
+      const body = await res.json().catch(() => ({}));
+      result = res.ok
+        ? { method, ok: true, status: res.status, plan: (body.plan || []).map((p) => p.type).join(', ') || null, senderIsAccountEmail: (body.email || '').toLowerCase() === from().email.toLowerCase() }
+        : { method, ok: false, status: res.status, reason: [body.code, body.message].filter(Boolean).join(': ') };
+    } catch (e) { result = { method, ok: false, reason: e.message }; }
+  }
+  lastCheck = { time: Date.now(), result };
+  return result;
+}
+
 let transport;
 function smtp() {
   if (!transport) {
