@@ -1,14 +1,14 @@
 // Public home page ("Sajilo" design): a short promise, one main action, real photos of
 // health work in Nepal, and "I am a…" tiles that open the right sign-in.
 // The detailed explanations live on the three problem pages and in the project slides.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   WifiOff, BatteryLow, Users, Smartphone, HardDrive, RefreshCw, Footprints, Stethoscope, HeartPulse,
-  ArrowRight, CheckCircle2,
+  ArrowRight, CheckCircle2, WifiOff as NoSignal, CloudUpload, Wifi,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Button } from '../components/ui.jsx';
+import { Button, cx } from '../components/ui.jsx';
 import { Slideshow } from '../components/Photo.jsx';
 import { HERO_SLIDES } from '../content/photos.js';
 import { t, num, LanguageSwitcher } from '../i18n/index.jsx';
@@ -30,6 +30,28 @@ const STEPS = [
   { icon: HardDrive, title: 'Kept on the phone', text: 'Everything stays safe on the phone, even if the battery runs out.' },
   { icon: RefreshCw, title: 'Sent when there is signal', text: 'Records reach the health post by themselves. A doctor checks any different readings.' },
 ];
+
+/** Small live badge on the photos that acts out what Sewika does: offline -> syncing -> synced. */
+function SyncStatusChip() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setStep((n) => (n + 1) % 3), 2600);
+    return () => clearInterval(timer);
+  }, []);
+  const states = [
+    { icon: NoSignal, text: t('Offline. 3 visits saved on this phone'), tone: 'bg-marigold text-ink' },
+    { icon: CloudUpload, text: t('Signal found. Syncing 3 changes…'), tone: 'bg-white text-pine-deep' },
+    { icon: CheckCircle2, text: t('All changes synced'), tone: 'bg-pine text-white' },
+  ];
+  const s = states[step];
+  return (
+    <div aria-hidden className="pointer-events-none absolute top-3 left-3 z-10 sm:top-4 sm:left-4">
+      <span key={step} className={cx('chip-pop inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-semibold shadow-[0_10px_24px_-12px_rgba(0,0,0,.6)] sm:text-[14px]', s.tone)}>
+        <s.icon size={16} className={step === 1 ? 'animate-pulse' : ''} /> {s.text}
+      </span>
+    </div>
+  );
+}
 
 function Brand({ onClick, small }) {
   return (
@@ -78,45 +100,48 @@ export function Home() {
       {/* ---------- first screen: promise, two buttons, photos ---------- */}
       <section className="mx-auto grid max-w-[1160px] items-center gap-10 px-4 pt-8 pb-12 md:px-8 md:pt-14 md:pb-16 lg:grid-cols-[1fr_1.02fr] lg:gap-14">
         <div>
-          <p className="inline-flex items-center gap-2 rounded-full bg-pine-wash px-3 py-1 text-[14px] font-semibold text-pine-deep">
+          <p className="rise-seq inline-flex items-center gap-2 rounded-full bg-pine-wash px-3 py-1 text-[14px] font-semibold text-pine-deep" style={{ '--d': 0 }}>
             <HeartPulse size={15} /> {t("For Nepal's female community health volunteers")}
           </p>
-          <h1 className="mt-4 max-w-[16ch] font-display text-[36px] leading-[1.12] font-bold tracking-tight text-ink md:text-[52px]">
+          <h1 style={{ '--d': 1 }} className="rise-seq mt-4 max-w-[16ch] font-display text-[36px] leading-[1.12] font-bold tracking-tight text-ink md:text-[52px]">
             {t('Health records that work without a signal')}
           </h1>
-          <span aria-hidden className="mt-4 block h-1.5 w-16 rounded-full bg-marigold" />
-          <p className="mt-5 max-w-[48ch] text-[18px] leading-relaxed text-ink-2">
+          <span aria-hidden className="draw-line mt-4 block h-1.5 w-16 rounded-full bg-marigold" />
+          <p style={{ '--d': 2 }} className="rise-seq mt-5 max-w-[48ch] text-[18px] leading-relaxed text-ink-2">
             {t('Record mothers, pregnancies and visits anywhere. Sewika keeps everything on the phone and sends it when the network comes back.')}
           </p>
-          <div className="mt-7 flex flex-wrap gap-3">
+          <div style={{ '--d': 3 }} className="rise-seq mt-7 flex flex-wrap gap-3">
             {session ? (
               <Button as={Link} to="/" className="h-13 rounded-xl px-7 text-[17px]">{t('Open the app')} <ArrowRight size={19} /></Button>
             ) : (
               <>
-                <Button as={Link} to="/login?mode=signup" className="h-13 rounded-xl px-7 text-[17px]">{t('Start now')} <ArrowRight size={19} /></Button>
+                <Button as={Link} to="/login?mode=signup" className="shine h-13 rounded-xl px-7 text-[17px]">{t('Start now')} <ArrowRight size={19} /></Button>
                 <Button as={Link} to="/login" variant="accent" className="h-13 rounded-xl px-7 text-[17px]">{t('Try the demo')}</Button>
               </>
             )}
           </div>
-          <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-[15px] text-ink-2">
+          <ul style={{ '--d': 4 }} className="rise-seq mt-7 flex flex-wrap gap-x-6 gap-y-2 text-[15px] text-ink-2">
             {['Works fully offline', 'Syncs on weak 2G', 'Installs like an app'].map((txt) => (
               <li key={txt} className="flex items-center gap-2"><CheckCircle2 size={17} className="text-pine" /> {t(txt)}</li>
             ))}
           </ul>
         </div>
-        <Slideshow photos={HERO_SLIDES} interval={5000} imgClassName="rounded-2xl" />
+        <div style={{ '--d': 2 }} className="rise-seq relative">
+          <SyncStatusChip />
+          <Slideshow photos={HERO_SLIDES} interval={5000} imgClassName="rounded-2xl" />
+        </div>
       </section>
 
       {/* ---------- who are you? ---------- */}
       <section className="bg-paper py-12 md:py-16">
         <div className="mx-auto max-w-[1160px] px-4 md:px-8">
-          <h2 className="font-display text-[26px] font-semibold tracking-tight text-ink md:text-[32px]">{t('Who are you?')}</h2>
-          <p className="mt-2 text-[17px] text-ink-soft">{t('Choose one to sign in to the right place.')}</p>
+          <h2 className="scroll-in font-display text-[26px] font-semibold tracking-tight text-ink md:text-[32px]">{t('Who are you?')}</h2>
+          <p className="scroll-in mt-2 text-[17px] text-ink-soft">{t('Choose one to sign in to the right place.')}</p>
           <div className="mt-7 grid gap-4 md:grid-cols-3">
             {ROLES.map((r) => (
               <Link key={r.tab} to={roleLink(r.tab)}
-                className="group flex items-start gap-4 rounded-2xl border border-line bg-white p-5 text-ink no-underline transition hover:-translate-y-0.5 hover:border-pine/40 hover:shadow-[0_14px_30px_-20px_rgba(11,111,147,.55)] md:flex-col md:p-6">
-                <span className={`grid size-12 flex-none place-items-center rounded-2xl ${r.tone}`}><r.icon size={23} /></span>
+                className="scroll-in group flex items-start gap-4 rounded-2xl border border-line bg-white p-5 text-ink no-underline transition active:scale-[.98] hover:-translate-y-1 hover:border-pine/40 hover:shadow-[0_14px_30px_-20px_rgba(11,111,147,.55)] md:flex-col md:p-6">
+                <span className={`hop-on-hover grid size-14 flex-none place-items-center rounded-2xl ${r.tone}`}><r.icon size={26} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-display text-[18px] font-semibold">{t(r.title)}</span>
                   <span className="mt-1 block text-[15px] text-ink-soft">{t(r.text)}</span>
@@ -133,31 +158,49 @@ export function Home() {
       {/* ---------- how it works, in three steps ---------- */}
       <section className="py-12 md:py-16">
         <div className="mx-auto max-w-[1160px] px-4 md:px-8">
-          <h2 className="font-display text-[26px] font-semibold tracking-tight text-ink md:text-[32px]">{t('How Sewika works')}</h2>
-          <ol className="mt-7 grid list-none gap-4 p-0 md:grid-cols-3 md:gap-6">
-            {STEPS.map((s, i) => (
-              <li key={s.title} className="flex gap-4 md:flex-col">
-                <span className="relative grid size-12 flex-none place-items-center rounded-2xl bg-pine-wash text-pine">
-                  <s.icon size={22} />
-                  <span className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-marigold text-[12px] font-bold text-ink">{num(String(i + 1))}</span>
-                </span>
-                <span>
-                  <span className="block font-display text-[17px] font-semibold text-ink">{t(s.title)}</span>
-                  <span className="mt-1 block text-[15px] text-ink-soft">{t(s.text)}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
+          <h2 className="scroll-in font-display text-[26px] font-semibold tracking-tight text-ink md:text-[32px]">{t('How Sewika works')}</h2>
+          <div className="relative mt-8">
+            {/* dotted path from step 1 to step 3, with a record travelling along it */}
+            <div aria-hidden className="absolute top-6 left-6 hidden h-0 w-[calc((100%+24px)*2/3)] border-t-2 border-dashed border-pine/30 md:block">
+              <span className="travel-dot absolute -mt-[8px] -ml-[7px] block size-3.5 rounded-full bg-marigold shadow-[0_0_0_5px_rgba(234,165,60,.25)]" />
+            </div>
+            <ol className="relative grid list-none gap-6 p-0 md:grid-cols-3">
+              {STEPS.map((s, i) => (
+                <li key={s.title} className="scroll-in relative flex gap-4 md:flex-col">
+                  {/* phone: short dotted link down to the next step, with the record hopping along it */}
+                  {i < STEPS.length - 1 && (
+                    <span aria-hidden className="absolute top-14 left-6 h-[calc(100%-40px)] border-l-2 border-dashed border-pine/30 md:hidden">
+                      <span className="travel-seg absolute -ml-[8px] block size-3.5 rounded-full bg-marigold shadow-[0_0_0_5px_rgba(234,165,60,.25)]" style={{ animationDelay: `${i * 1.8}s` }} />
+                    </span>
+                  )}
+                  <span className="relative grid size-12 flex-none place-items-center rounded-2xl bg-pine-wash text-pine ring-4 ring-white">
+                    <s.icon size={22} />
+                    <span className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-marigold text-[12px] font-bold text-ink">{num(String(i + 1))}</span>
+                  </span>
+                  <span>
+                    <span className="block font-display text-[17px] font-semibold text-ink">{t(s.title)}</span>
+                    <span className="mt-1 block text-[15px] text-ink-soft">{t(s.text)}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       </section>
 
       {/* ---------- last call to action ---------- */}
       {!session && (
         <section className="mx-auto max-w-[1160px] px-4 pb-14 md:px-8 md:pb-20">
-          <div className="flex flex-col items-start gap-5 rounded-3xl bg-brand px-6 py-9 text-white md:flex-row md:items-center md:justify-between md:px-10">
-            <div>
+          <div className="scroll-in flex flex-col items-start gap-5 rounded-3xl bg-brand px-6 py-9 text-white md:flex-row md:items-center md:justify-between md:px-10">
+            <div className="flex items-start gap-4">
+              <span aria-hidden className="relative mt-1 grid size-12 flex-none place-items-center rounded-full bg-white/10 text-marigold">
+                <span className="absolute inset-0 animate-ping-soft rounded-full bg-marigold/25" />
+                <Wifi size={22} />
+              </span>
+              <div>
               <h2 className="font-display text-[24px] font-semibold tracking-tight md:text-[28px]">{t('Try Sewika now')}</h2>
               <p className="mt-1 max-w-[52ch] text-white/80">{t('Use a demo account, switch the phone to airplane mode, and keep working.')}</p>
+              </div>
             </div>
             <div className="flex flex-wrap gap-3">
               <Button as={Link} to="/login" variant="accent" className="h-12 rounded-xl px-6 text-base">{t('Try the demo')}</Button>

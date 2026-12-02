@@ -31,7 +31,7 @@ const CALL = /(?<![\w.])t\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^
 const LIST_STRINGS = /(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g;
 const CONTENT = [
   // [file, start marker, end marker] - every quoted string between the markers is UI text
-  ['pages/Home.jsx', 'const PROBLEMS = [', 'function Brand'],
+  ['pages/Home.jsx', 'const PROBLEMS = [', '/** Small live badge'],
   ['pages/Home.jsx', "{['Works fully offline'", '.map((txt)'],
   ['pages/ProblemDetail.jsx', 'const PROBLEMS = {', 'const ORDER ='],
   ['pages/ProblemDetail.jsx', 'function SignalProblemPicture', 'const PROBLEMS = {'],

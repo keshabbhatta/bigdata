@@ -117,6 +117,64 @@
   &::-webkit-scrollbar { display: none; }
 }
 
+/* ---------------------------------------------------------------- home page motion
+   Everything is fully visible without these effects; they only add movement. */
+
+/* Opening sequence: children rise into place one after another (set --d on each). */
+@keyframes rise-in { from { opacity: 0; transform: translateY(22px); } }
+@utility rise-seq {
+  animation: rise-in 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--d, 0) * 110ms + 80ms);
+}
+
+/* The marigold line under the headline draws itself. */
+@keyframes draw-x { from { transform: scaleX(0); } }
+@utility draw-line {
+  transform-origin: left center;
+  animation: draw-x 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.55s both;
+}
+
+/* A soft light passes over the main button every few seconds. */
+@keyframes shine-sweep { 0%, 70% { transform: translateX(-120%) skewX(-20deg); } 100% { transform: translateX(260%) skewX(-20deg); } }
+@utility shine {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: ""; position: absolute; inset: 0; width: 40%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    animation: shine-sweep 4.5s ease-in-out 1.6s infinite; pointer-events: none;
+  }
+}
+
+/* Sections and tiles slide in as they scroll into view (only where the browser supports
+   scroll-linked animation; elsewhere they are simply shown). */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .scroll-in {
+      animation: rise-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+
+/* Icon hop when a tile is hovered or touched. */
+@keyframes hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-6px) rotate(-6deg); } 70% { transform: translateY(1px); } }
+@utility hop-on-hover {
+  .group:hover &, .group:focus-visible &, .group:active & { animation: hop 0.6s cubic-bezier(0.3, 0.7, 0.4, 1); }
+}
+
+/* A record travelling from the village to the health post along the steps. */
+@keyframes travel-x { 0% { left: 0; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
+@utility travel-dot { animation: travel-x 3.6s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
+/* Phone: the steps are stacked, so the record hops down one link, then the next (relay). */
+@keyframes travel-seg { 0% { top: 0; opacity: 0; } 6% { opacity: 1; } 44% { opacity: 1; } 50% { top: 100%; opacity: 0; } 100% { top: 100%; opacity: 0; } }
+@utility travel-seg { animation: travel-seg 3.6s cubic-bezier(0.45, 0, 0.25, 1) infinite both; }
+
+/* Status chip that changes text: each new text pops in. */
+@keyframes chip-pop { from { opacity: 0; transform: translateY(6px) scale(0.96); } }
+@utility chip-pop { animation: chip-pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; }
 }
