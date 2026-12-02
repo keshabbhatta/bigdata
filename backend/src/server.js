@@ -106,8 +106,11 @@ app.use((req, res) => res.status(404).json({ error: `No route for ${req.method} 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, _next) => {
   const status = err.status || (err.type === 'entity.too.large' ? 413 : 500);
-  if (status >= 500) console.error('[error]', req.method, req.path, err);
-  res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server. Try again.' : err.message });
+  // Errors the code raises on purpose (httpError, e.g. 503 "email is not set up") carry a message
+  // written for the user; only unexpected crashes are hidden behind the generic text.
+  const intended = Boolean(err.status) && !err.type;
+  if (status >= 500) console.error('[error]', req.method, req.path, intended ? err.message : err);
+  res.status(status).json({ error: status >= 500 && !intended ? 'Something went wrong on the server. Try again.' : err.message });
 });
 
 async function start() {
