@@ -29,6 +29,7 @@ api.post('/auth/forgot', h(auth.forgotPassword));
 api.post('/auth/reset', h(auth.resetPasswordWithCode));
 api.get('/auth/config', auth.authConfig);
 api.get('/auth/me', requireAuth, auth.me);
+api.post('/auth/me/ward', requireAuth, h(auth.chooseWard));
 
 api.use(requireAuth, trackDevice);
 

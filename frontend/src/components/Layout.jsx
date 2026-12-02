@@ -9,6 +9,7 @@ import { useAuth, isStaff, ROLE_NAMES } from '../context/AuthContext.jsx';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { OFFLINE_READY_EVENT } from '../offline/serviceWorker.js';
+import { ChooseWard, needsWard } from './ChooseWard.jsx';
 import { SignalRibbon } from './SignalRibbon.jsx';
 import { cx } from './ui.jsx';
 import { scopesLabel, relativeTime, nameParts } from '../utils/format.js';
@@ -201,7 +202,7 @@ export function Layout() {
       </header>
 
       <main key={location.pathname} className="mx-auto w-full max-w-[1280px] animate-page-in px-4 pt-6 pb-16 md:px-8 md:pt-8">
-        <Outlet />
+        {needsWard(user) ? <ChooseWard /> : <Outlet />}
       </main>
     </div>
   );

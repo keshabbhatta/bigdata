@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { query } from '../database/pool.js';
-import { signToken, audit } from '../middleware/auth.js';
-import { registerAccount, pendingMessage, SIGNUP_ROLES } from '../services/accountService.js';
+import { signToken, audit, forgetUser } from '../middleware/auth.js';
+import { registerAccount, pendingMessage, SIGNUP_ROLES, chooseOwnWard } from '../services/accountService.js';
 import { requestReset, confirmReset } from '../services/passwordReset.js';
 import { mailMethod, mailSettingsSeen } from '../services/mailer.js';
 
@@ -75,12 +75,15 @@ export async function googleLogin(req, res) {
   const { rows } = await query('SELECT * FROM users WHERE lower(email) = lower($1)', [info.email]);
   let user = rows[0];
   if (!user) {
-    const signup = req.body?.signup;
-    if (!signup || !SIGNUP_ROLES[signup.tab]) {
-      await audit({ username: info.email }, 'auth.google_unknown', info.email, null, clientIp(req));
-      return res.status(404).json({ error: `No account uses ${info.email} yet. Tap "Create an account", then "Continue with Google".` });
-    }
-    user = await registerAccount({ fullName: info.name || info.email.split('@')[0], tab: signup.tab, ward: signup.ward, google: { email: info.email } });
+    // First time with this Google account: create the account right away and sign in.
+    // The role comes from the tab chosen on the sign-in page (health worker by default);
+    // a ward chosen on the sign-up form is used, otherwise the app asks for it next.
+    const signup = req.body?.signup || {};
+    const tab = SIGNUP_ROLES[signup.tab] ? signup.tab : SIGNUP_ROLES[req.body?.tab] ? req.body.tab : 'worker';
+    user = await registerAccount({
+      fullName: info.name || info.email.split('@')[0], tab, ward: signup.ward, area: signup.area,
+      google: { email: info.email }, wardLater: true,
+    });
     await audit({ id: user.id, username: user.username }, 'auth.register_google', info.email, { role: user.role, approved: user.approved }, clientIp(req));
   }
   if (!user.active) return res.status(403).json({ error: 'This account has been switched off. Contact your administrator.' });
@@ -112,4 +115,12 @@ export async function resetPasswordWithCode(req, res) {
   resetTries.record(ip);
   const { email, code, password } = req.body || {};
   res.json(await confirmReset(email, code, password, ip));
+}
+
+// A new Google account chooses its ward once, right after the first sign-in.
+export async function chooseWard(req, res) {
+  const user = await chooseOwnWard(req.user.id, req.body?.ward);
+  forgetUser(user.id);
+  await audit({ id: user.id, username: user.username }, 'auth.choose_ward', user.username, { wards: user.wards }, clientIp(req));
+  res.json({ user: publicUser(user) });
 }

@@ -86,7 +86,7 @@ export function pendingMessage(user) {
  * Create an account from the sign-up form, or from a verified Google sign-in
  * (`google = { email }`, no password needed).
  */
-export async function registerAccount({ fullName, email, password, tab, ward, area, google = null }) {
+export async function registerAccount({ fullName, email, password, tab, ward, area, google = null, wardLater = false }) {
   const role = SIGNUP_ROLES[tab];
   if (!role) throw httpError(400, 'Choose Health worker, Doctor or Patient.');
   const name = String(fullName || '').trim().replace(/\s+/g, ' ');
@@ -101,6 +101,8 @@ export async function registerAccount({ fullName, email, password, tab, ward, ar
     if (area && !isValidArea(area)) throw httpError(400, 'Choose a valid area.');
     wards = [area || NATION];
   } else if (isValidWard(upgradeWard(ward))) wards = [upgradeWard(ward)];
+  // Google sign-in creates the account at once; the person chooses the ward right after (chooseOwnWard).
+  else if (google && wardLater) wards = [];
   else throw httpError(400, 'Choose your province, district, municipality and ward.');
 
   // Google accounts get a random password nobody knows; they sign in with Google.
@@ -234,4 +236,19 @@ export async function rejectUser(actor, id) {
   if (!canDecide(actor, user)) throw httpError(403, 'Only an administrator can reject doctor accounts.');
   await query('DELETE FROM users WHERE id = $1 AND NOT approved', [user.id]);
   return user;
+}
+
+/**
+ * A health worker or patient whose account has no ward yet (created with Google)
+ * chooses it once. After that only an administrator can change it.
+ */
+export async function chooseOwnWard(userId, ward) {
+  const user = (await query('SELECT * FROM users WHERE id = $1', [userId])).rows[0];
+  if (!user) throw httpError(404, 'Account not found.');
+  if (!['worker', 'patient'].includes(user.role)) throw httpError(400, 'Only health workers and patients choose a ward here.');
+  if ((user.wards || []).length) throw httpError(409, 'Your ward is already set. Ask your administrator to change it.');
+  const clean = upgradeWard(ward);
+  if (!isValidWard(clean)) throw httpError(400, 'Choose your province, district, municipality and ward.');
+  const { rows } = await query('UPDATE users SET wards = $2 WHERE id = $1 RETURNING *', [user.id, [clean]]);
+  return rows[0];
 }

@@ -553,4 +553,14 @@ export default {
   "Your password has been changed. Sign in with your new password.": "तपाईंको पासवर्ड बदलियो। नयाँ पासवर्डले साइन इन गर्नुहोस्।",
   "Too many requests from this network. Wait 15 minutes and try again.": "यो नेटवर्कबाट धेरै अनुरोध आयो। १५ मिनेट पर्खेर फेरि प्रयास गर्नुहोस्।",
   "Too many tries from this network. Wait 15 minutes and try again.": "यो नेटवर्कबाट धेरै प्रयास भयो। १५ मिनेट पर्खेर फेरि प्रयास गर्नुहोस्।",
+
+  // First Google sign-in: choose ward
+  "Welcome, {name}! One last step": "स्वागत छ, {name}! अन्तिम एउटा चरण",
+  "Choose the ward you work in. You will see and record the families of this ward.": "आफूले काम गर्ने वडा छान्नुहोस्। तपाईंले यही वडाका परिवारहरू हेर्न र रेकर्ड गर्न सक्नुहुन्छ।",
+  "Choose the ward where you live, so your health volunteer can find your record.": "आफू बस्ने वडा छान्नुहोस्, ताकि तपाईंको स्वास्थ्य स्वयंसेविकाले तपाईंको अभिलेख भेट्टाउन सकून्।",
+  "Choosing your ward needs an internet connection.": "वडा छान्न इन्टरनेट चाहिन्छ।",
+  "Save and continue": "सुरक्षित गरेर अगाडि बढ्नुहोस्",
+  "Only an administrator can change it later.": "पछि यो प्रशासकले मात्र बदल्न सक्नुहुन्छ।",
+  "Your ward is already set. Ask your administrator to change it.": "तपाईंको वडा पहिल्यै छानिएको छ। बदल्न प्रशासकलाई भन्नुहोस्।",
+  "Only health workers and patients choose a ward here.": "यहाँ स्वास्थ्यकर्मी र बिरामीले मात्र वडा छान्छन्।",
 };

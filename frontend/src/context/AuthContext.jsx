@@ -86,7 +86,8 @@ export function AuthProvider({ children }) {
   // Start a session from a server reply. With a password, also keep an offline
   // verifier, under the name typed (email or username) and the account username.
   const startSession = async (res, tab, { password, typed, via } = {}) => {
-    checkTab(res.user, tab);
+    // With Google the person has proven who they are: sign them in whatever tab was chosen.
+    if (via !== 'google') checkTab(res.user, tab);
     await prepareDevice(res.user.username);
     if (password) {
       const verifier = await hashPassword(password);
@@ -132,10 +133,20 @@ export function AuthProvider({ children }) {
   // Google sign-in needs a connection; afterwards the session works offline like any other.
   // `signup` ({ ward }) is sent from the "Create an account" screen so a new account can be made.
   const loginWithGoogle = useCallback(async (credential, tab, signup) => {
-    const res = await api.googleLogin(credential, signup ? { ...signup, tab } : undefined);
+    const res = await api.googleLogin(credential, signup ? { ...signup, tab } : undefined, tab);
     if (res.pending) return { pending: true, message: res.message };
     await startSession(res, tab, { via: 'google' });
     return { pending: false };
+  }, []);
+
+  // Update the signed-in user's details (e.g. the ward chosen after a first Google sign-in).
+  const updateUser = useCallback((fresh) => {
+    setSession((cur) => {
+      if (!cur) return cur;
+      const next = { ...cur, user: { ...cur.user, ...fresh } };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+      return next;
+    });
   }, []);
 
   const logout = useCallback(() => {
@@ -143,7 +154,7 @@ export function AuthProvider({ children }) {
     setSession(null);
   }, []);
 
-  const value = useMemo(() => ({ session, user: session?.user || null, login, register, loginWithGoogle, logout }), [session, login, register, loginWithGoogle, logout]);
+  const value = useMemo(() => ({ session, user: session?.user || null, login, register, loginWithGoogle, logout, updateUser }), [session, login, register, loginWithGoogle, logout, updateUser]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

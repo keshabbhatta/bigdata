@@ -67,7 +67,8 @@ export async function request(path, { method, body, compress = false, auth = tru
 
 export const api = {
   login: (username, password) => request('/auth/login', { body: { username, password, deviceId }, auth: false }),
-  googleLogin: (credential, signup) => request('/auth/google', { body: { credential, signup }, auth: false }),
+  googleLogin: (credential, signup, tab) => request('/auth/google', { body: { credential, signup, tab }, auth: false }),
+  chooseWard: (ward) => request('/auth/me/ward', { body: { ward } }),
   register: (form) => request('/auth/register', { body: form, auth: false }),
   forgotPassword: (email, lang) => request('/auth/forgot', { body: { email, lang }, auth: false }),
   resetWithCode: (email, code, password) => request('/auth/reset', { body: { email, code, password }, auth: false }),

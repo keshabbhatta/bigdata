@@ -319,11 +319,9 @@ function SignUpForm({ tab, signupRef, onPending, onError, error }) {
   const needsWard = tab !== 'doctor';
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const where = () => (needsWard ? { ward: f.ward } : { area: f.area || NATION });
-  // Google sign-up on this screen uses the ward / area chosen here.
-  signupRef.current = () => {
-    if (needsWard && !isValidWard(f.ward)) throw new Error(t('Choose your province, district, municipality and ward first.'));
-    return where();
-  };
+  // Google sign-up on this screen uses the ward / area chosen here; if none is chosen yet,
+  // the account is still created and the app asks for the ward right after sign-in.
+  signupRef.current = () => (needsWard && !isValidWard(f.ward) ? {} : where());
 
   const submit = async (e) => {
     e.preventDefault();
