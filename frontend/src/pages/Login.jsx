@@ -63,6 +63,10 @@ function PasswordInput({ id, value, onChange, autoComplete }) {
 // Google Identity Services. The official button is rendered only when the
 // server has a Google client ID configured (GOOGLE_CLIENT_ID). On the
 // "Create an account" screen it also creates the account (signupRef gives the ward).
+// Google refuses sign-in inside the built-in browsers of Facebook, Messenger, Instagram and
+// similar apps (and inside Android web views); people must open the page in a real browser.
+const IN_APP_BROWSER = typeof navigator !== 'undefined' && /FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|MicroMessenger|; wv\)/i.test(navigator.userAgent || '');
+
 function GoogleSignIn({ tab, signupRef, onError, onBusy, onPending }) {
   const { loginWithGoogle } = useAuth();
   const navigate = useNavigate();
@@ -85,6 +89,9 @@ function GoogleSignIn({ tab, signupRef, onError, onBusy, onPending }) {
     const render = () => {
       window.google.accounts.id.initialize({
         client_id: clientId,
+        // Chrome's built-in account chooser (FedCM) where available: no pop-up window that a
+        // phone could block or leave blank. Other browsers fall back to Google's pop-up.
+        use_fedcm_for_button: true,
         callback: async ({ credential }) => {
           onBusy(true);
           onError('');
@@ -105,7 +112,19 @@ function GoogleSignIn({ tab, signupRef, onError, onBusy, onPending }) {
     document.head.appendChild(s);
   }, [clientId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (clientId) return <div><div ref={holder} className="min-h-[44px] w-full" />{note && <p className="mt-2 text-[13px] text-ink-soft">{note}</p>}</div>;
+  if (clientId) {
+    return (
+      <div>
+        {IN_APP_BROWSER && (
+          <p className="mb-2 rounded-md bg-marigold-wash px-3 py-2 text-[13px] text-marigold-deep" role="note">
+            {t('Google sign-in does not work inside Facebook, Messenger or Instagram. Open this page in Chrome (menu ⋮ → Open in browser), or use your email and password.')}
+          </p>
+        )}
+        <div ref={holder} className="min-h-[44px] w-full" />
+        {note && <p className="mt-2 text-[13px] text-ink-soft">{note}</p>}
+      </div>
+    );
+  }
   return (
     <div>
       <button type="button" onClick={() => setNote(t('Google sign-in is not set up on this server yet. Use your email and password.'))}

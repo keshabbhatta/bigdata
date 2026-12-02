@@ -36,6 +36,13 @@ app.use(helmet({
     },
   },
   crossOriginEmbedderPolicy: false,
+  // "Continue with Google" opens Google's sign-in in a pop-up window that must send the
+  // result back to this page. 'same-origin' (helmet's default) cuts that link, so on many
+  // phones the pop-up stayed blank. This setting keeps the protection but allows the pop-up.
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  // Google checks which website asks for sign-in from the Referer header; 'no-referrer'
+  // hid it. Send only our own address (never full page paths) to other sites.
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 }));
 app.use(cors({
   origin: config.corsOrigins.includes('*') ? true : config.corsOrigins,

@@ -523,4 +523,5 @@ export default {
   "Records reach the health post by themselves. A doctor checks any different readings.": "अभिलेखहरू आफैँ स्वास्थ्य चौकीमा पुग्छन्। फरक रिडिङ भए डाक्टरले जाँच्नुहुन्छ।",
   "Try Sewika now": "अहिले नै सेविका चलाएर हेर्नुहोस्",
   "Use a demo account, switch the phone to airplane mode, and keep working.": "डेमो खाता प्रयोग गर्नुहोस्, फोनलाई एयरप्लेन मोडमा राख्नुहोस्, र काम जारी राख्नुहोस्।",
+  "Google sign-in does not work inside Facebook, Messenger or Instagram. Open this page in Chrome (menu ⋮ → Open in browser), or use your email and password.": "फेसबुक, मेसेन्जर वा इन्स्टाग्रामभित्र गुगल साइन इन चल्दैन। यो पेज क्रोममा खोल्नुहोस् (मेनु ⋮ → Open in browser), वा आफ्नो इमेल र पासवर्ड प्रयोग गर्नुहोस्।",
 };
