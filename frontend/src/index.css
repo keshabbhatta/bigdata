@@ -158,6 +158,37 @@
   }
 }
 
+/* Sections as stacked sheets: each one has rounded top corners and a soft shadow and lies
+   over the end of the previous one, like the pages of a book. */
+@utility sheet {
+  position: relative;
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -24px 44px -30px rgba(23, 50, 90, 0.45);
+  @media (width >= 48rem) { border-radius: 40px 40px 0 0; }
+}
+@keyframes page-in {
+  from { transform: translateY(48px) scale(0.97); border-top-left-radius: 72px; border-top-right-radius: 72px; }
+}
+@keyframes page-out { to { transform: scale(0.94); opacity: 0.5; } }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    /* the next page slides up over the last one as it comes into view */
+    .page-in {
+      transform-origin: 50% 0;
+      animation: page-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+    /* the page you are leaving sinks back a little */
+    .page-out {
+      transform-origin: 50% 100%;
+      animation: page-out linear both;
+      animation-timeline: view();
+      animation-range: exit 10% exit 100%;
+    }
+  }
+}
+
 /* Icon hop when a tile is hovered or touched. */
 @keyframes hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-6px) rotate(-6deg); } 70% { transform: translateY(1px); } }
 @utility hop-on-hover {

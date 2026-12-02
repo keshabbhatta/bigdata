@@ -98,7 +98,7 @@ export function Home() {
       </header>
 
       {/* ---------- first screen: promise, two buttons, photos ---------- */}
-      <section className="mx-auto grid max-w-[1160px] items-center gap-10 px-4 pt-8 pb-12 md:px-8 md:pt-14 md:pb-16 lg:grid-cols-[1fr_1.02fr] lg:gap-14">
+      <section className="page-out mx-auto grid max-w-[1160px] items-center gap-10 px-4 pt-8 pb-20 md:px-8 md:pt-14 md:pb-28 lg:grid-cols-[1fr_1.02fr] lg:gap-14">
         <div>
           <p className="rise-seq inline-flex items-center gap-2 rounded-full bg-pine-wash px-3 py-1 text-[14px] font-semibold text-pine-deep" style={{ '--d': 0 }}>
             <HeartPulse size={15} /> {t("For Nepal's female community health volunteers")}
@@ -133,7 +133,7 @@ export function Home() {
       </section>
 
       {/* ---------- who are you? ---------- */}
-      <section className="bg-paper py-12 md:py-16">
+      <section className="sheet page-in z-[1] -mt-12 bg-paper pt-12 pb-24 md:pt-16 md:pb-32">
         <div className="mx-auto max-w-[1160px] px-4 md:px-8">
           <h2 className="scroll-in font-display text-[26px] font-semibold tracking-tight text-ink md:text-[32px]">{t('Who are you?')}</h2>
           <p className="scroll-in mt-2 text-[17px] text-ink-soft">{t('Choose one to sign in to the right place.')}</p>
@@ -156,7 +156,7 @@ export function Home() {
       </section>
 
       {/* ---------- how it works, in three steps ---------- */}
-      <section className="py-12 md:py-16">
+      <section className="sheet page-in z-[2] -mt-12 bg-white pt-12 pb-16 md:pt-16 md:pb-20">
         <div className="mx-auto max-w-[1160px] px-4 md:px-8">
           <h2 className="scroll-in font-display text-[26px] font-semibold tracking-tight text-ink md:text-[32px]">{t('How Sewika works')}</h2>
           <div className="relative mt-8">
@@ -190,7 +190,7 @@ export function Home() {
 
       {/* ---------- last call to action ---------- */}
       {!session && (
-        <section className="mx-auto max-w-[1160px] px-4 pb-14 md:px-8 md:pb-20">
+        <section className="relative z-[2] mx-auto max-w-[1160px] bg-white px-4 pb-24 md:px-8 md:pb-32">
           <div className="scroll-in flex flex-col items-start gap-5 rounded-3xl bg-brand px-6 py-9 text-white md:flex-row md:items-center md:justify-between md:px-10">
             <div className="flex items-start gap-4">
               <span aria-hidden className="relative mt-1 grid size-12 flex-none place-items-center rounded-full bg-white/10 text-marigold">
@@ -211,7 +211,7 @@ export function Home() {
       )}
 
       {/* ---------- footer ---------- */}
-      <footer className="border-t border-line-soft bg-paper text-[15px]">
+      <footer className="sheet page-in z-[3] -mt-12 bg-paper text-[15px]">
         <div className="mx-auto grid max-w-[1160px] gap-9 px-4 py-11 sm:grid-cols-2 md:px-8 lg:grid-cols-[1.5fr_1fr_1fr]">
           <div>
             <Brand onClick={toTop} small />
