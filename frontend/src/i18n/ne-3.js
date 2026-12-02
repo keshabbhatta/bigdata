@@ -563,4 +563,7 @@ export default {
   "Only an administrator can change it later.": "पछि यो प्रशासकले मात्र बदल्न सक्नुहुन्छ।",
   "Your ward is already set. Ask your administrator to change it.": "तपाईंको वडा पहिल्यै छानिएको छ। बदल्न प्रशासकलाई भन्नुहोस्।",
   "Only health workers and patients choose a ward here.": "यहाँ स्वास्थ्यकर्मी र बिरामीले मात्र वडा छान्छन्।",
+  "I already have a code": "मसँग कोड छ",
+  "A code has already been sent to your email. Type it below.": "तपाईंको इमेलमा कोड पठाइसकिएको छ। तल लेख्नुहोस्।",
+  "Type the 6-digit code from the email we sent you.": "हामीले पठाएको इमेलको ६ अङ्कको कोड लेख्नुहोस्।",
 };

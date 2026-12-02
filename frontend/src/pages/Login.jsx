@@ -182,7 +182,15 @@ function ForgotPassword({ initialEmail, onDone, onBack }) {
       setInfo(tMsg(r.message));
       setStep('code');
       setWait(60);
-    } catch (err) { fail(err); } finally { setBusy(false); }
+    } catch (err) {
+      // A code is already on its way (sent less than a minute ago, or the limit is reached):
+      // go to the code box so the code in the inbox can be used.
+      if (err.status === 429 && /less than a minute|Too many codes/.test(err.message)) {
+        setInfo(t('A code has already been sent to your email. Type it below.'));
+        setStep('code');
+        setWait(/less than a minute/.test(err.message) ? 60 : 0);
+      } else fail(err);
+    } finally { setBusy(false); }
     return undefined;
   };
 
@@ -214,6 +222,14 @@ function ForgotPassword({ initialEmail, onDone, onBack }) {
           </Field>
           {error && <div role="alert" className="rounded-md bg-lali-wash px-3.5 py-2.5 text-sm text-lali-deep">{error}</div>}
           <Button type="submit" disabled={busy} className="h-[46px]">{busy ? t('Sending…') : t('Send code')}</Button>
+          <button type="button" onClick={() => {
+            setError('');
+            if (!isEmailFormat(email)) { setError(t('Enter a valid email address, for example name@gmail.com.')); return; }
+            setInfo(t('Type the 6-digit code from the email we sent you.'));
+            setStep('code');
+          }} className="cursor-pointer self-center text-[15px] font-semibold text-pine hover:underline">
+            {t('I already have a code')}
+          </button>
         </form>
       ) : (
         <form onSubmit={change} className="mt-4 flex flex-col gap-4" noValidate>
