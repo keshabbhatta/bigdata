@@ -68,8 +68,8 @@ export async function requestReset(rawEmail, lang, ip) {
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   await query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [user.id]);
-  await query(
-    `INSERT INTO password_resets (user_id, code_hash, expires_at, request_ip) VALUES ($1, $2, now() + interval '${CODE_MINUTES} minutes', $3)`,
+  const saved = await query(
+    `INSERT INTO password_resets (user_id, code_hash, expires_at, request_ip) VALUES ($1, $2, now() + interval '${CODE_MINUTES} minutes', $3) RETURNING id`,
     [user.id, await bcrypt.hash(code, 10), ip],
   );
   const body = emailBody(user.full_name || 'there', code, lang === 'ne' ? 'ne' : 'en');
@@ -77,6 +77,8 @@ export async function requestReset(rawEmail, lang, ip) {
     await sendMail({ to: user.email, toName: user.full_name, ...body });
   } catch (e) {
     console.error('[mail] password code not sent:', e.message);
+    // An email that never left does not count against the person's limit of codes.
+    await query('DELETE FROM password_resets WHERE id = $1', [saved.rows[0].id]).catch(() => {});
     throw httpError(502, 'We could not send the email right now. Try again in a few minutes.');
   }
   await audit({ id: user.id, username: user.username }, 'auth.reset_code_sent', user.username, null, ip);
