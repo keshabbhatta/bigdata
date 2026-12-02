@@ -20,6 +20,10 @@ export function mailMethod() {
   return null;
 }
 
+// The provider's answer to the last email that failed (no keys or codes in it) - for setup help.
+let lastError = null;
+export const lastMailError = () => lastError;
+
 /** Which mail settings the server can see (names only, never their values) - for setup help. */
 export function mailSettingsSeen() {
   const has = (k) => Boolean((process.env[k] || '').trim());
@@ -54,10 +58,22 @@ export async function sendMail({ to, toName, subject, text, html }) {
       body: JSON.stringify({ sender: from(), to: [{ email: to, name: toName || to }], subject, htmlContent: html, textContent: text }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (!res.ok) throw new Error(`Brevo refused the email (${res.status}): ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) {
+      let reason = (await res.text()).slice(0, 300);
+      try { const j = JSON.parse(reason); reason = [j.code, j.message].filter(Boolean).join(': '); } catch { /* plain text */ }
+      lastError = { at: new Date().toISOString(), provider: 'brevo', status: res.status, reason };
+      throw new Error(`Brevo refused the email (${res.status}): ${reason}`);
+    }
+    lastError = null;
     return { via: 'brevo' };
   }
   const f = from();
-  await smtp().sendMail({ from: `"${f.name}" <${f.email}>`, to, subject, text, html });
+  try {
+    await smtp().sendMail({ from: `"${f.name}" <${f.email}>`, to, subject, text, html });
+  } catch (e) {
+    lastError = { at: new Date().toISOString(), provider: 'smtp', reason: String(e.message).slice(0, 300) };
+    throw e;
+  }
+  lastError = null;
   return { via: 'smtp' };
 }
