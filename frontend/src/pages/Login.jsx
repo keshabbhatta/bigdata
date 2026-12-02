@@ -252,8 +252,12 @@ function SignUpForm({ tab, signupRef, onPending, onError, error }) {
 
 export function Login() {
   const { session } = useAuth();
-  const [tab, setTab] = useState(() => (ROLE_TABS[localStorage.getItem('rh.loginTab')] ? localStorage.getItem('rh.loginTab') : 'worker'));
   const [params, setParams] = useSearchParams();
+  // ?tab=worker|doctor|patient (from the "I am a…" tiles on the home page) wins over the last tab used.
+  const [tab, setTab] = useState(() => {
+    const wanted = params.get('tab') || localStorage.getItem('rh.loginTab');
+    return ROLE_TABS[wanted] ? wanted : 'worker';
+  });
   const [mode, setMode] = useState(() => (params.get('mode') === 'signup' ? 'signup' : 'signin'));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -280,7 +284,7 @@ export function Login() {
           <span className="ml-2 rounded-full border border-white/25 px-2.5 py-0.5 text-xs text-white/75 transition-colors hover:bg-white/10">{t('About the project')}</span>
         </Link>
         <div className="mt-8 md:mt-[7vh]">
-          <h1 className="max-w-[17ch] font-serif text-[30px] leading-[1.12] font-semibold md:text-[44px]">
+          <h1 className="max-w-[17ch] font-display text-[30px] leading-[1.12] font-semibold md:text-[44px]">
             {t("Health records that keep working when the signal doesn't.")}
           </h1>
           <p className="mt-4 hidden max-w-[46ch] text-white/75 sm:block">

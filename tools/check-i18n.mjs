@@ -31,13 +31,8 @@ const CALL = /(?<![\w.])t\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^
 const LIST_STRINGS = /(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g;
 const CONTENT = [
   // [file, start marker, end marker] - every quoted string between the markers is UI text
-  ['pages/Home.jsx', 'const PHONE_STATES', 'function PhoneMockup'],
-  ['pages/Home.jsx', 'const PROBLEMS = [', 'export function Home'],
-  ['pages/Home.jsx', "{[['#problem'", '.map(([href, l])'],
+  ['pages/Home.jsx', 'const PROBLEMS = [', 'function Brand'],
   ['pages/Home.jsx', "{['Works fully offline'", '.map((txt)'],
-  ['pages/Home.jsx', "{['Clinical fields are never chosen", '.map((txt)'],
-  ['pages/Home.jsx', `{[["Sita's phone`, '.map(([who'],
-  ['pages/Home.jsx', "{[['30', 'Patients']", '.map(([n, l])'],
   ['pages/ProblemDetail.jsx', 'const PROBLEMS = {', 'const ORDER ='],
   ['pages/ProblemDetail.jsx', 'function SignalProblemPicture', 'const PROBLEMS = {'],
   ['pages/ProblemDetail.jsx', "{[['what', 'In simple words']", '.map(([id, label])'],

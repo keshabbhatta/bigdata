@@ -465,7 +465,7 @@ export function ProblemDetail() {
   const p = PROBLEMS[slug];
   useEffect(() => { window.scrollTo({ top: 0 }); }, [slug]);
   useEffect(() => { if (p) document.title = `${t(p.title)} – Sewika`; }, [p]);
-  if (!p) return <Navigate to="/home#problem" replace />;
+  if (!p) return <Navigate to="/home" replace />;
 
   const idx = ORDER.indexOf(slug);
   const prev = ORDER[(idx + ORDER.length - 1) % ORDER.length];
@@ -476,12 +476,12 @@ export function ProblemDetail() {
     <div className="min-h-full bg-white">
       <header className="sticky top-0 z-40 bg-ink/95 shadow-lg backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1000px] items-center gap-3 px-4 text-white md:px-8">
-          <Link to="/home#problem" className="inline-flex items-center gap-2 text-sm font-semibold text-white/85 no-underline hover:text-white">
+          <Link to="/home" className="inline-flex items-center gap-2 text-sm font-semibold text-white/85 no-underline hover:text-white">
             <ArrowLeft size={17} /> <span className="hidden sm:inline">{t('Back to home')}</span><span className="sm:hidden">{t('Back')}</span>
           </Link>
           <Link to="/home" className="ml-1 flex items-center gap-2 text-white no-underline hover:opacity-90" aria-label={t('Sewika home page')}>
             <img src="/favicon.svg" alt="" className="size-8 rounded-[9px]" />
-            <span className="hidden font-serif text-lg font-semibold sm:inline">Sewika</span>
+            <span className="hidden font-display text-lg font-semibold sm:inline">Sewika</span>
           </Link>
           <div className="ml-auto flex items-center gap-2">
             <LanguageSwitcher tone="dark" />
@@ -495,7 +495,7 @@ export function ProblemDetail() {
           <div className="grid items-center gap-8 md:grid-cols-[1.25fr_1fr]">
           <div>
           <p className="text-sm font-semibold text-mint">{t('Problem {n} of 3', { n: p.n })}</p>
-          <h1 className="mt-2 flex items-center gap-3 font-serif text-[32px] leading-tight font-semibold md:text-[44px]">
+          <h1 className="mt-2 flex items-center gap-3 font-display text-[32px] leading-tight font-semibold md:text-[44px]">
             <p.icon size={28} className="flex-none text-mint" />
             {t(p.title)}
           </h1>

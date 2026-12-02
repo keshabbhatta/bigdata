@@ -29,7 +29,7 @@
   --color-sky-wash: #e6ecf6;
 
   --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Devanagari', system-ui, -apple-system, 'Segoe UI', 'Nirmala UI', sans-serif;
-  --font-serif: 'IBM Plex Serif', 'IBM Plex Sans Devanagari', Georgia, 'Nirmala UI', serif;
+  --font-display: 'Poppins', 'IBM Plex Sans Devanagari', system-ui, 'Nirmala UI', sans-serif;
   --font-condensed: 'IBM Plex Sans Condensed', 'IBM Plex Sans', 'IBM Plex Sans Devanagari', system-ui, 'Nirmala UI', sans-serif;
 
   --animate-flow: flow 0.9s linear infinite;
