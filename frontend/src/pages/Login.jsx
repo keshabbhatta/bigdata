@@ -277,22 +277,25 @@ export function Login() {
 
   return (
     <div className="grid min-h-full md:grid-cols-[1.15fr_1fr]">
-      <div className="relative flex flex-col bg-brand px-6 py-7 text-white md:min-h-full md:p-12">
+      {/* Left panel stays on screen while the form scrolls; headline and photo sit in its middle. */}
+      <div className="relative flex flex-col bg-brand px-6 py-7 text-white md:sticky md:top-0 md:h-screen md:overflow-hidden md:px-12 md:py-10">
         <Link to="/home" className="relative z-10 flex items-center gap-2.5 self-start text-white no-underline">
           <img src="/favicon.svg" alt="" className="size-[34px]" />
-          <strong className="font-condensed text-[19px] font-semibold">Sewika</strong>
+          <strong className="font-display text-[19px] font-semibold">Sewika</strong>
           <span className="ml-2 rounded-full border border-white/25 px-2.5 py-0.5 text-xs text-white/75 transition-colors hover:bg-white/10">{t('About the project')}</span>
         </Link>
-        <div className="mt-8 md:mt-[7vh]">
-          <h1 className="max-w-[17ch] font-display text-[30px] leading-[1.12] font-semibold md:text-[44px]">
-            {t("Health records that keep working when the signal doesn't.")}
-          </h1>
-          <p className="mt-4 hidden max-w-[46ch] text-white/75 sm:block">
-            {t("Volunteers record visits with no internet. Every reading is saved on the phone and syncs when a connection appears, and two workers can never overwrite each other's measurements.")}
-          </p>
+        <div className="flex flex-1 flex-col justify-center gap-7 pt-8 md:pt-4">
+          <div>
+            <h1 className="max-w-[17ch] font-display text-[30px] leading-[1.12] font-semibold md:text-[40px] xl:text-[44px]">
+              {t("Health records that keep working when the signal doesn't.")}
+            </h1>
+            <p className="mt-4 hidden max-w-[46ch] text-white/75 sm:block">
+              {t("Volunteers record visits with no internet. Every reading is saved on the phone and syncs when a connection appears, and two workers can never overwrite each other's measurements.")}
+            </p>
+          </div>
+          <Photo photo={PHOTOS.fchv} tone="dark" eager className="hidden w-full max-w-[560px] sm:block"
+            imgClassName="max-h-[40vh] rounded-xl" />
         </div>
-        <Photo photo={PHOTOS.fchv} tone="dark" eager className="mt-8 hidden sm:block md:mt-auto md:pt-10"
-          imgClassName="aspect-[16/10] rounded-xl" />
       </div>
 
       <div className="mx-auto flex w-full max-w-[480px] animate-rise flex-col justify-center px-6 py-8 md:p-12">
