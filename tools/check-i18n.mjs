@@ -39,6 +39,8 @@ const CONTENT = [
   ['pages/ProblemDetail.jsx', "{[[prev, 'Previous problem'", '.map(([s, label, Icon])'],
   ['pages/MyHealth.jsx', 'const DANGER_SIGNS = [', '];'],
   ['pages/Login.jsx', 'const TABS = [', 'function GoogleIcon'],
+  ['components/Condition.jsx', 'export const CONDITION = {', 'export function ConditionBadge'],
+  ['components/MessagePanel.jsx', 'const TEMPLATES = {', 'export function MessagePanel'],
   ['components/RecordForm.jsx', 'const ENUM_LABELS = {', '};'],
   ['components/Layout.jsx', "? [{ to: '/', label: 'My health'", 'useEffect('],
   ['pages/Dashboard.jsx', 'const VISIT_LABEL = {', '};'],

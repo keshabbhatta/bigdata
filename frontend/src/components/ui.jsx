@@ -56,9 +56,9 @@ export function Button({ variant = 'primary', size, className, as: As = 'button'
 }
 
 /** White panel. Fades up when it appears; pass `i` to stagger several panels. */
-export function Panel({ className, children, i = 0 }) {
+export function Panel({ className, children, i = 0, ...rest }) {
   return (
-    <section className={cx('reveal min-w-0 rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(18,32,58,.04)]', className)} style={{ '--i': i }}>
+    <section {...rest} className={cx('reveal min-w-0 rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(18,32,58,.04)]', className)} style={{ '--i': i }}>
       {children}
     </section>
   );

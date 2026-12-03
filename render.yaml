@@ -30,3 +30,7 @@ services:
         sync: false          # "Forgot password" emails: API key from brevo.com (SMTP & API → API keys)
       - key: MAIL_FROM
         sync: false          # the sender address you verified in Brevo, e.g. your Gmail
+      - key: SPARROW_SMS_TOKEN
+        sync: false          # optional: patient SMS through Sparrow SMS (sparrowsms.com)
+      - key: SPARROW_SMS_FROM
+        sync: false          # the sender name Sparrow SMS gave you

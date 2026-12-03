@@ -4,10 +4,11 @@ import { Search } from 'lucide-react';
 import { useVisits } from '../hooks/useRecords.js';
 import { Badge, Empty, Input, PageHead, Panel, Segmented } from '../components/ui.jsx';
 import { formatDate } from '../utils/format.js';
+import { ConditionBadge } from '../components/Condition.jsx';
 import { t } from '../i18n/index.jsx';
 
-const TYPE_TONE = { ANC: 'lali', PNC: 'lali', immunization: 'sky', referral: 'marigold', general: 'neutral' };
-const TYPE_LABEL = { ANC: 'Antenatal', PNC: 'Postnatal', immunization: 'Immunization', referral: 'Referral', general: 'General' };
+const TYPE_TONE = { registration: 'pine', ANC: 'lali', PNC: 'lali', immunization: 'sky', referral: 'marigold', general: 'neutral' };
+const TYPE_LABEL = { registration: 'Registration', ANC: 'Antenatal', PNC: 'Postnatal', immunization: 'Immunization', referral: 'Referral', general: 'General' };
 
 export function VisitHistory() {
   const visits = useVisits();
@@ -17,7 +18,7 @@ export function VisitHistory() {
   const groups = useMemo(() => {
     const term = q.trim().toLowerCase();
     const list = (visits || []).filter((v) => (type === 'all' || v.data.type === type)
-      && (!term || (v.patient?.data.name || '').toLowerCase().includes(term) || (v.data.findings || '').toLowerCase().includes(term)));
+      && (!term || (v.patient?.data.name || '').toLowerCase().includes(term) || (v.data.findings || '').toLowerCase().includes(term) || (v.data.symptoms || '').toLowerCase().includes(term)));
     const map = new Map();
     for (const v of list.slice(0, 400)) {
       const k = v.data.date || 'Unknown date';
@@ -36,7 +37,7 @@ export function VisitHistory() {
           <Input className="pl-[38px]" placeholder={t('Search by patient or findings')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('Search visits')} />
         </div>
         <Segmented label={t('Visit type')} value={type} onChange={setType} options={[
-          { value: 'all', label: t('All') }, { value: 'ANC', label: t('Antenatal') }, { value: 'general', label: t('General') },
+          { value: 'all', label: t('All') }, { value: 'registration', label: t('Registration') }, { value: 'ANC', label: t('Antenatal') }, { value: 'general', label: t('General') },
           { value: 'immunization', label: t('Immunization') }, { value: 'referral', label: t('Referral') },
         ]} />
       </div>
@@ -59,10 +60,13 @@ export function VisitHistory() {
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold">{v.patient?.data.name || t('Unknown patient')}</div>
                         <div className="text-[13px] text-ink-soft">
-                          {[v.data.bpSystolic && `${t('BP')} ${v.data.bpSystolic}/${v.data.bpDiastolic}`, v.data.hemoglobin && `${t('Hb')} ${v.data.hemoglobin}`,
-                            v.data.temperatureC && `${v.data.temperatureC} °C`, v.data.findings].filter(Boolean).join(', ') || t('No details recorded')}
+                          {[v.data.bpSystolic && `${t('BP')} ${v.data.bpSystolic}/${v.data.bpDiastolic}`, v.data.heartRate && t('Pulse {n}/min', { n: v.data.heartRate }),
+                            v.data.spo2 && `SpO₂ ${v.data.spo2}%`, v.data.hemoglobin && `${t('Hb')} ${v.data.hemoglobin}`,
+                            v.data.temperatureC && `${v.data.temperatureC} °C`, v.data.symptoms, v.data.findings].filter(Boolean).join(', ') || t('No details recorded')}
                         </div>
+                        {v.createdByName && <div className="text-[12px] text-ink-soft">{t('Recorded by {name}', { name: v.createdByName })}</div>}
                       </div>
+                      <ConditionBadge value={v.data.condition} short />
                       {v.pendingCount > 0 && <Badge tone="marigold">{t('Not synced')}</Badge>}
                     </Link>
                   </li>

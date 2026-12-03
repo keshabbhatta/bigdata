@@ -3,5 +3,6 @@
 import part1 from './ne-1.js';
 import part2 from './ne-2.js';
 import part3 from './ne-3.js';
+import part4 from './ne-4.js';
 
-export default { ...part1, ...part2, ...part3 };
+export default { ...part1, ...part2, ...part3, ...part4 };

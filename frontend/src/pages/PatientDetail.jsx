@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Stethoscope, Baby, Paperclip, Upload } from 'lucide-react';
+import { ArrowLeft, Pencil, Stethoscope, Baby, Paperclip, Upload, FileText, MessageSquare, UserRound, FlaskConical } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/indexedDB.js';
 import { saveRecord } from '../offline/repository.js';
@@ -8,7 +8,10 @@ import { api } from '../services/api.js';
 import { useRecord, useRelated } from '../hooks/useRecords.js';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { RecordForm, PATIENT_FIELDS, PREGNANCY_FIELDS, VISIT_FIELDS } from '../components/RecordForm.jsx';
+import { RecordForm, PATIENT_FIELDS, PREGNANCY_FIELDS, VISIT_FIELDS, REPORT_FIELDS } from '../components/RecordForm.jsx';
+import { ConditionBadge } from '../components/Condition.jsx';
+import { MessagePanel } from '../components/MessagePanel.jsx';
+import { useAuth, isStaff } from '../context/AuthContext.jsx';
 import { ConflictCard } from '../components/ConflictCard.jsx';
 import { Avatar, Badge, Button, Empty, Panel, PanelHead, WeeksBar, cx } from '../components/ui.jsx';
 import { gestationalWeeks, riskFlags } from '../../../shared/schema.js';
@@ -18,7 +21,7 @@ import { t, tMsg } from '../i18n/index.jsx';
 const SEX = { female: 'Female', male: 'Male', other: 'Other' };
 const RISK = { high: 'High risk', moderate: 'Moderate risk', low: 'Low risk' };
 const STATUS = { active: 'Active', delivered: 'Delivered', closed: 'Closed' };
-const VISIT_TITLE = { ANC: 'Antenatal check', PNC: 'Postnatal check', general: 'General visit', immunization: 'Immunization visit', referral: 'Referral visit' };
+const VISIT_TITLE = { registration: 'Registration examination', ANC: 'Antenatal check', PNC: 'Postnatal check', general: 'General visit', immunization: 'Immunization visit', referral: 'Referral visit' };
 
 const RISK_TONE = { high: 'lali', moderate: 'marigold', low: 'pine' };
 
@@ -96,10 +99,83 @@ function Attachments({ recordId }) {
   );
 }
 
+const READINGS = [
+  ['bpSystolic', (d) => d.bpSystolic && `${t('BP')} ${d.bpSystolic}/${d.bpDiastolic ?? '–'}`, (d) => d.bpSystolic >= 140 || d.bpDiastolic >= 90],
+  ['heartRate', (d) => d.heartRate && t('Pulse {n}/min', { n: d.heartRate }), (d) => d.heartRate > 110 || d.heartRate < 50],
+  ['temperatureC', (d) => d.temperatureC && `${d.temperatureC} °C`, (d) => d.temperatureC >= 38],
+  ['spo2', (d) => d.spo2 && `SpO₂ ${d.spo2}%`, (d) => d.spo2 < 94],
+  ['weightKg', (d) => d.weightKg && `${d.weightKg} kg`, () => false],
+  ['hemoglobin', (d) => d.hemoglobin && `${t('Hb')} ${d.hemoglobin}`, (d) => d.hemoglobin < 10],
+];
+
+function ExamItem({ v }) {
+  const d = v.data;
+  const chips = READINGS.map(([k, text, bad]) => [k, text(d), bad(d)]).filter(([, text]) => text);
+  return (
+    <li className={cx('relative ml-1.5 border-l-2 border-line-soft py-3.5 pl-6.5 before:absolute before:top-[18px] before:-left-[7px] before:size-3 before:rounded-full before:border-2 before:bg-surface',
+      d.condition === 'critical' || d.condition === 'urgent' ? 'before:border-lali' : d.condition === 'attention' ? 'before:border-marigold' : 'before:border-pine')}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-soft">
+        <span>{formatDate(d.date)}</span>
+        {v.createdByName && <span>· {t('Recorded by {name}', { name: v.createdByName })}</span>}
+        {v.pendingCount ? <Badge tone="marigold">{t('Not synced yet')}</Badge> : null}
+      </div>
+      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+        <span className="font-semibold">{t(VISIT_TITLE[d.type] || 'Visit')}</span>
+        <ConditionBadge value={d.condition} />
+      </div>
+      {chips.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {chips.map(([k, text, bad]) => <span key={k} className={cx('rounded-md border px-2 py-0.5 text-[13px] font-medium', bad ? 'border-lali/30 bg-lali-wash text-lali-deep' : 'border-line-soft bg-paper text-ink-2')}>{text}</span>)}
+        </div>
+      )}
+      <div className="mt-1.5 space-y-0.5 text-sm text-ink-2">
+        {d.symptoms && <div><b>{t('Symptoms')}:</b> {d.symptoms}</div>}
+        {d.findings && <div><b>{t('Findings')}:</b> {d.findings}</div>}
+        {d.sampleCollected === 'yes' && (
+          <div className="flex items-start gap-1.5"><FlaskConical size={15} className="mt-0.5 flex-none text-sky" />
+            <span>{t('Sample collected')}: {[d.sampleType, d.sampleId && `#${d.sampleId}`, d.sampleSentTo && t('sent to {place}', { place: d.sampleSentTo })].filter(Boolean).join(', ') || t('Yes')}</span></div>
+        )}
+        {d.referredTo && <div>{t('Referred to {place}', { place: d.referredTo })}</div>}
+        {d.followUpDate && <div>{t('Follow-up on {date}', { date: formatDate(d.followUpDate) })}</div>}
+      </div>
+    </li>
+  );
+}
+
+function ReportItem({ r }) {
+  const d = r.data;
+  const rows = [['Laboratory results', d.labResults], ['Report summary', d.summary], ['Diagnosis / assessment', d.diagnosis],
+    ['Medicines', d.medicines], ['Treatment instructions', d.instructions]].filter(([, v]) => v);
+  return (
+    <li className="relative ml-1.5 border-l-2 border-line-soft py-3.5 pl-6.5 before:absolute before:top-[18px] before:-left-[7px] before:size-3 before:rounded-full before:border-2 before:border-sky before:bg-sky">
+      <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-ink-soft">
+        <span>{formatDate(d.reportDate)}</span>
+        {r.createdByName && <span>· {r.createdByName}</span>}
+        {r.pendingCount ? <Badge tone="marigold">{t('Not synced yet')}</Badge> : null}
+      </div>
+      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1.5 font-semibold text-sky"><FileText size={16} /> {t('Doctor\'s report')}</span>
+        <ConditionBadge value={d.severity} />
+      </div>
+      <dl className="mt-1.5 grid gap-1 rounded-lg border border-sky/20 bg-sky-wash/50 p-3 text-sm">
+        {rows.map(([k, v]) => <div key={k}><dt className="inline font-semibold text-ink">{t(k)}: </dt><dd className="inline whitespace-pre-line text-ink-2">{v}</dd></div>)}
+        {d.followUpDate && <div><dt className="inline font-semibold text-ink">{t('Follow-up date')}: </dt><dd className="inline">{formatDate(d.followUpDate)}</dd></div>}
+      </dl>
+    </li>
+  );
+}
+
 export function PatientDetail() {
   const { id } = useParams();
   const patient = useRecord(id);
-  const related = useRelated(id);
+  const { user } = useAuth();
+  const staff = isStaff(user);
+  // Registrations a doctor confirmed as the same person: their history shows here too.
+  const linked = useLiveQuery(() => db.records.where('entity').equals('patient').filter((r) => r.data.mergedInto === id).toArray(), [id], []);
+  const related = useLiveQuery(async () => {
+    const ids = [id, ...linked.map((l) => l.id)];
+    return (await db.records.where('patientId').anyOf(ids).toArray()).filter((r) => !r.deleted);
+  }, [id, linked], []);
   const sync = useSync();
   const toast = useToast();
   const [form, setForm] = useState(null);
@@ -110,6 +186,16 @@ export function PatientDetail() {
 
   const pregnancies = useMemo(() => related.filter((r) => r.entity === 'pregnancy').sort((a, b) => (b.data.lmp || '').localeCompare(a.data.lmp || '')), [related]);
   const visits = useMemo(() => related.filter((r) => r.entity === 'visit').sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')), [related]);
+  // Examinations and doctor reports together, newest first.
+  const timeline = useMemo(() => related.filter((r) => r.entity === 'visit' || r.entity === 'report')
+    .map((r) => ({ r, date: r.entity === 'report' ? r.data.reportDate : r.data.date }))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.r.updatedAt || 0) - (a.r.updatedAt || 0)), [related]);
+  const latestCondition = visits.find((v) => v.data.condition)?.data.condition;
+
+  // Opened with "View data": jump to the examinations.
+  useEffect(() => {
+    if (window.location.hash === '#data' && patient) setTimeout(() => document.getElementById('data')?.scrollIntoView({ behavior: 'smooth' }), 150);
+  }, [patient]);
   const activePreg = pregnancies.find((p) => p.data.status === 'active');
 
   if (patient === null) return null;
@@ -147,7 +233,13 @@ export function PatientDetail() {
         <div>
           <h1 className="font-condensed text-[30px] font-semibold md:text-[32px]">{d.name}</h1>
           <p className="text-ink-soft">{[d.age && t('{n} years', { n: d.age }), SEX[d.sex] ? t(SEX[d.sex]) : d.sex, d.village, wardName(patient.ward)].filter(Boolean).join(', ')}</p>
+          {d.assignedDoctorName && (
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-2"><UserRound size={15} className="text-pine" /> {t('Doctor: {name}', { name: d.assignedDoctorName })}</p>
+          )}
           <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <ConditionBadge value={latestCondition} />
+            {patient.openConflicts > 0 && <Badge tone="lali">{t('Needs doctor review')}</Badge>}
+            {linked.length > 0 && <Badge tone="sky">{t('{n} linked registrations', { n: linked.length + 1 })}</Badge>}
             {patient.pendingCount > 0 && <Badge tone="marigold">{patient.pendingCount === 1 ? t('1 change not synced') : t('{n} changes not synced', { n: patient.pendingCount })}</Badge>}
             {patient.localOnly && <Badge tone="marigold">{t('Created offline')}</Badge>}
             {!patient.pendingCount && !patient.localOnly && <Badge tone="pine">{t('Synced, version {n}', { n: patient.version })}</Badge>}
@@ -156,7 +248,9 @@ export function PatientDetail() {
         <div className="flex w-full flex-wrap gap-2.5 md:ml-auto md:w-auto">
           <Button variant="ghost" onClick={() => setForm({ kind: 'patient' })}><Pencil size={16} /> {t('Edit')}</Button>
           {d.sex === 'female' && !activePreg && <Button variant="ghost" onClick={() => setForm({ kind: 'pregnancy' })}><Baby size={16} /> {t('Register pregnancy')}</Button>}
-          <Button onClick={() => setForm({ kind: 'visit', syncVitals: true })}><Stethoscope size={16} /> {t('Record visit')}</Button>
+          <Button onClick={() => setForm({ kind: 'visit', syncVitals: true })}><Stethoscope size={16} /> {t('Record examination')}</Button>
+          {staff && <Button variant="electric" onClick={() => setForm({ kind: 'report' })}><FileText size={16} /> {t('Add report')}</Button>}
+          {staff && <Button variant="ghost" onClick={() => document.getElementById('messages')?.scrollIntoView({ behavior: 'smooth' })}><MessageSquare size={16} /> {t('Send message')}</Button>}
         </div>
       </div>
 
@@ -195,29 +289,15 @@ export function PatientDetail() {
             </Panel>
           )}
 
-          <Panel>
-            <PanelHead title={t('Visits')} hint={t('{n} recorded', { n: visits.length })} />
-            {visits.length === 0 ? (
-              <Empty title={t('No visits yet')} action={<Button size="sm" onClick={() => setForm({ kind: 'visit', syncVitals: true })}>{t('Record visit')}</Button>}>
-                {t('Each visit is kept permanently. Corrections are recorded as a new visit.')}
+          <Panel id="data" className="scroll-mt-20">
+            <PanelHead title={t('Examinations and reports')} hint={t('{n} examinations, {m} reports', { n: visits.length, m: timeline.length - visits.length })} />
+            {timeline.length === 0 ? (
+              <Empty title={t('No examinations yet')} action={<Button size="sm" onClick={() => setForm({ kind: 'visit', syncVitals: true })}>{t('Record examination')}</Button>}>
+                {t('Each examination is kept permanently. Corrections are recorded as a new examination.')}
               </Empty>
             ) : (
               <ol className="px-5 pb-1.5">
-                {visits.map((v) => (
-                  <li key={v.id} className={cx(
-                    'relative ml-1.5 border-l-2 border-line-soft py-3.5 pl-6.5 before:absolute before:top-[18px] before:-left-[7px] before:size-3 before:rounded-full before:border-2 before:bg-surface',
-                    v.data.type === 'ANC' ? 'before:border-lali' : v.data.type === 'immunization' ? 'before:border-sky' : v.data.type === 'referral' ? 'before:border-marigold' : 'before:border-pine',
-                  )}>
-                    <div className="text-[13px] text-ink-soft">{formatDate(v.data.date)}{v.pendingCount ? `, ${t('not synced yet')}` : ''}</div>
-                    <div className="font-semibold">{t(VISIT_TITLE[v.data.type] || 'Visit')}</div>
-                    <div className="mt-0.5 text-sm text-ink-2">
-                      {[v.data.bpSystolic && `${t('BP')} ${v.data.bpSystolic}/${v.data.bpDiastolic}`, v.data.hemoglobin && `${t('Hb')} ${v.data.hemoglobin}`,
-                        v.data.weightKg && `${v.data.weightKg} kg`, v.data.temperatureC && `${v.data.temperatureC} °C`].filter(Boolean).join(', ')}
-                      {v.data.findings && <div>{v.data.findings}</div>}
-                      {v.data.referredTo && <div>{t('Referred to {place}', { place: v.data.referredTo })}</div>}
-                    </div>
-                  </li>
-                ))}
+                {timeline.map(({ r }) => (r.entity === 'report' ? <ReportItem key={r.id} r={r} /> : <ExamItem key={r.id} v={r} />))}
               </ol>
             )}
           </Panel>
@@ -227,7 +307,7 @@ export function PatientDetail() {
           <Panel>
             <PanelHead title={t('Profile')} />
             <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 px-5 py-4.5 sm:grid-cols-[140px_1fr] sm:gap-y-2.5">
-              {[['Phone', d.phone], ['Household', d.household], ['Blood group', d.bloodGroup], ['Allergies', d.allergies],
+              {[['Phone', d.phone], ['Agrees to SMS messages', d.smsConsent === 'yes' ? t('Yes') : d.smsConsent === 'no' ? t('No') : ''], ['Household', d.household], ['Blood group', d.bloodGroup], ['Allergies', d.allergies],
                 ['Chronic conditions', d.chronicConditions], ['Notes', d.notes]].map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-sm text-ink-soft">{t(k)}</dt>
@@ -249,6 +329,7 @@ export function PatientDetail() {
               </ul>
             </Panel>
           )}
+          {staff && <MessagePanel patient={patient} latestCondition={latestCondition} />}
           <Attachments recordId={patient.id} />
         </div>
       </div>
@@ -261,8 +342,13 @@ export function PatientDetail() {
           record={form.record} fixed={form.record ? {} : { patientId: patient.id, ward: patient.ward, defaults: { status: 'active', riskLevel: 'low' } }}
           onClose={() => setForm(null)} />
       )}
+      {form?.kind === 'report' && (
+        <RecordForm entity="report" title={t('Doctor\'s report')} fields={REPORT_FIELDS} saveLabel={t('Save report')}
+          fixed={{ patientId: patient.id, ward: patient.ward, ...(visits[0] ? { visitId: visits[0].id } : {}), defaults: { reportDate: today(), severity: latestCondition === 'stable' ? 'normal' : latestCondition || '' } }}
+          onClose={() => setForm(null)} />
+      )}
       {form?.kind === 'visit' && (
-        <RecordForm entity="visit" title={t('Record visit')} fields={VISIT_FIELDS} saveLabel={t('Save visit')}
+        <RecordForm entity="visit" title={t('Record examination')} fields={VISIT_FIELDS} saveLabel={t('Save examination')}
           fixed={{ patientId: patient.id, ward: patient.ward, ...(activePreg ? { pregnancyId: activePreg.id } : {}),
             defaults: { type: activePreg ? 'ANC' : 'general', date: today() } }}
           afterSave={updatePregnancyFromVisit}

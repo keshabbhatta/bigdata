@@ -56,6 +56,7 @@ export async function processEvent(rawEvent, user, deviceId) {
   if (user.role === 'patient') return reject(base, 'Patients can view their records but not change them');
   if (!canAccessWard(user, event.ward)) return reject(base, `You cannot write to ${event.ward}`);
   const def = ENTITIES[event.entity];
+  if (def.staffOnly && !['supervisor', 'admin'].includes(user.role)) return reject(base, `Only doctors can write a ${def.label.toLowerCase()}`);
   if (def.appendOnly && event.op !== 'CREATE') return reject(base, `${def.label} records are append-only; record a new one instead`);
   const problems = validateChanges(event.entity, event.changes || {}, { requireAll: event.op === 'CREATE' });
   if (problems.length) return reject(base, problems.join('; '));
@@ -166,6 +167,13 @@ async function applyInTransaction(client, event, user, deviceId, mode) {
     [JSON.stringify(data), JSON.stringify(fieldMeta), JSON.stringify(vv), deleted, openConflicts, user.id, ward, recordId],
   );
 
+  // Two health workers examined the same patient around the same time with different
+  // readings: both examinations are kept, and the patient is flagged for a doctor's review.
+  if (entity === 'visit' && op === 'CREATE' && data.patientId) {
+    const review = await flagExaminationReview(client, { visitId: recordId, data, user, writeMeta, eventId });
+    if (review) conflicts.push({ field: 'examination', conflictId: review, recordId: data.patientId });
+  }
+
   const status = conflicts.length ? 'conflict' : 'applied';
   const result = { applied, skipped, noop, conflicts, mode, upcastedFrom: event.upcastedFrom };
   await client.query('UPDATE sync_events SET status = $1, result = $2 WHERE event_id = $3', [status, JSON.stringify(result), eventId]);
@@ -188,6 +196,74 @@ async function applyInTransaction(client, event, user, deviceId, mode) {
     eventId, recordId, status, applied, skipped, noop, conflicts,
     serverSeq: updated.rows[0].server_seq, version: updated.rows[0].version,
   };
+}
+
+// Readings that matter clinically, and how far apart they must be to need a doctor's review.
+const EXAM_LIMITS = { bpSystolic: 10, bpDiastolic: 10, heartRate: 15, temperatureC: 0.5, spo2: 3, weightKg: 2, hemoglobin: 1 };
+const EXAM_FIELDS = [...Object.keys(EXAM_LIMITS), 'condition'];
+
+/** The readings of one examination (only the fields that were filled in). */
+export function examReadings(d = {}) {
+  return Object.fromEntries(EXAM_FIELDS.filter((f) => d[f] !== undefined && d[f] !== null && d[f] !== '').map((f) => [f, d[f]]));
+}
+
+/** Fields where two examinations disagree enough to need a doctor. */
+export function differingReadings(a = {}, b = {}) {
+  const diff = [];
+  for (const [f, limit] of Object.entries(EXAM_LIMITS)) {
+    if (typeof a[f] === 'number' && typeof b[f] === 'number' && Math.abs(a[f] - b[f]) >= limit) diff.push(f);
+  }
+  if (a.condition && b.condition && a.condition !== b.condition) diff.push('condition');
+  return diff;
+}
+
+async function flagExaminationReview(client, { visitId, data, user, writeMeta, eventId }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date || ''))) return null;
+  const others = (await client.query(
+    `SELECT v.id, v.data, v.created_by, v.created_at, u.full_name AS user_name
+       FROM records v LEFT JOIN users u ON u.id = v.created_by
+      WHERE v.entity = 'visit' AND NOT v.deleted AND v.id <> $1 AND v.data->>'patientId' = $2
+        AND v.created_by IS DISTINCT FROM $3
+        AND (v.data->>'date') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        AND abs((v.data->>'date')::date - $4::date) <= 1`,
+    [visitId, data.patientId, user.id, data.date],
+  )).rows;
+  const mine = examReadings(data);
+  const clashing = others.filter((o) => differingReadings(mine, examReadings(o.data)).length);
+  if (!clashing.length) return null;
+
+  const patient = (await client.query('SELECT id, ward, open_conflicts FROM records WHERE id = $1 FOR UPDATE', [data.patientId])).rows[0];
+  if (!patient) return null; // the patient record has not reached the server yet
+  const obs = (visit, readings, meta) => ({
+    value: { visitId: visit, date: meta.date, readings }, userId: meta.userId ?? null, userName: meta.userName ?? null,
+    deviceId: meta.deviceId ?? null, at: meta.at ?? null, eventId: meta.eventId ?? null,
+  });
+  const observations = [
+    ...clashing.map((o) => obs(o.id, examReadings(o.data), { date: o.data.date, userId: o.created_by, userName: o.user_name, at: o.created_at })),
+    obs(visitId, mine, { date: data.date, ...writeMeta, eventId }),
+  ];
+  const open = (await client.query(
+    "SELECT id, observations FROM conflicts WHERE record_id = $1 AND field = 'examination' AND status = 'open' FOR UPDATE", [patient.id],
+  )).rows[0];
+  let id;
+  if (open) {
+    const seen = new Set(open.observations.map((o) => o.value?.visitId));
+    const merged = [...open.observations, ...observations.filter((o) => !seen.has(o.value.visitId))];
+    await client.query('UPDATE conflicts SET observations = $1, updated_at = now() WHERE id = $2', [JSON.stringify(merged), open.id]);
+    id = open.id;
+  } else {
+    id = (await client.query(
+      "INSERT INTO conflicts (record_id, ward, entity, field, observations) VALUES ($1, $2, 'patient', 'examination', $3) RETURNING id",
+      [patient.id, patient.ward, JSON.stringify(observations)],
+    )).rows[0].id;
+  }
+  // Bump the patient record so every device pulls it (and the review) on its next sync.
+  await client.query(
+    `UPDATE records SET open_conflicts = (SELECT count(*)::int FROM conflicts WHERE record_id = $1 AND status = 'open'),
+       server_seq = nextval('record_seq'), updated_at = now() WHERE id = $1`,
+    [patient.id],
+  );
+  return id;
 }
 
 async function recordConflict(client, { rec, field, currentValue, currentMeta, incomingValue, writeMeta, eventId }) {
@@ -233,11 +309,12 @@ export async function pullChanges(user, deviceId, since = 0, limit = 300) {
   const wards = wardPatterns(user);
   const cappedLimit = Math.min(Math.max(Number(limit) || 300, 1), 1000);
   const { rows } = await query(
-    `SELECT id, ward, entity, data, vv, version, deleted, open_conflicts, server_seq, created_at, updated_at
-     FROM records
-     WHERE server_seq > $1 AND ($2::text[] IS NULL OR ward LIKE ANY($2))
-       AND ($4::uuid IS NULL OR id = $4 OR data->>'patientId' = $4::text)
-     ORDER BY server_seq ASC LIMIT $3`,
+    `SELECT r.id, r.ward, r.entity, r.data, r.vv, r.version, r.deleted, r.open_conflicts, r.server_seq, r.created_at, r.updated_at,
+            u.full_name AS created_by_name
+     FROM records r LEFT JOIN users u ON u.id = r.created_by
+     WHERE r.server_seq > $1 AND ($2::text[] IS NULL OR r.ward LIKE ANY($2))
+       AND ($4::uuid IS NULL OR r.id = $4 OR r.data->>'patientId' = $4::text)
+     ORDER BY r.server_seq ASC LIMIT $3`,
     [Number(since) || 0, wards, cappedLimit + 1, user.role === 'patient' ? (user.patientId || '00000000-0000-0000-0000-000000000000') : null],
   );
   const hasMore = rows.length > cappedLimit;
@@ -263,7 +340,7 @@ export function toClientRecord(r) {
   return {
     id: r.id, ward: r.ward, entity: r.entity, data: r.data, vv: r.vv, version: r.version,
     deleted: r.deleted, openConflicts: r.open_conflicts, serverSeq: r.server_seq,
-    createdAt: r.created_at, updatedAt: r.updated_at,
+    createdAt: r.created_at, updatedAt: r.updated_at, createdByName: r.created_by_name || null,
   };
 }
 

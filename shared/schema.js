@@ -31,6 +31,14 @@ export const ENTITIES = {
       allergies: { type: 'string', label: 'Allergies' },
       chronicConditions: { type: 'string', label: 'Chronic conditions' },
       notes: { type: 'string', label: 'Notes' },
+      // The doctor this patient is referred to (a user id and name, so it shows offline too).
+      assignedDoctorId: { type: 'string', label: 'Assigned doctor' },
+      assignedDoctorName: { type: 'string', label: 'Assigned doctor name' },
+      // Agreed to receive health messages by SMS on the phone number above.
+      smsConsent: { type: 'enum', values: ['', 'yes', 'no'], label: 'Agrees to SMS messages' },
+      // Set when a doctor confirms this registration is the same person as another patient.
+      // The record and its history are kept; the app shows both under the other patient.
+      mergedInto: { type: 'string', label: 'Same person as' },
     },
     clinical: ['bloodGroup', 'allergies', 'chronicConditions'],
   },
@@ -68,12 +76,21 @@ export const ENTITIES = {
     fields: {
       patientId: { type: 'string', required: true, label: 'Patient' },
       pregnancyId: { type: 'string', label: 'Pregnancy' },
-      type: { type: 'enum', values: ['ANC', 'PNC', 'general', 'immunization', 'referral'], label: 'Visit type' },
+      type: { type: 'enum', values: ['registration', 'ANC', 'PNC', 'general', 'immunization', 'referral'], label: 'Visit type' },
       date: { type: 'date', required: true, label: 'Visit date' },
       bpSystolic: { type: 'number', min: 50, max: 260, label: 'BP systolic' },
       bpDiastolic: { type: 'number', min: 30, max: 160, label: 'BP diastolic' },
       weightKg: { type: 'number', min: 1, max: 200, label: 'Weight (kg)' },
       temperatureC: { type: 'number', min: 30, max: 45, label: 'Temperature (°C)' },
+      heartRate: { type: 'number', min: 20, max: 250, label: 'Heart rate (per minute)' },
+      spo2: { type: 'number', min: 50, max: 100, label: 'Oxygen saturation (%)' },
+      symptoms: { type: 'string', label: 'Symptoms' },
+      // The health worker's first impression; the doctor makes the medical assessment.
+      condition: { type: 'enum', values: ['', 'stable', 'attention', 'urgent', 'critical'], label: 'Patient condition' },
+      sampleCollected: { type: 'enum', values: ['', 'yes', 'no'], label: 'Sample collected' },
+      sampleType: { type: 'string', label: 'Sample type' },
+      sampleId: { type: 'string', label: 'Sample number' },
+      sampleSentTo: { type: 'string', label: 'Sample sent to' },
       hemoglobin: { type: 'number', min: 2, max: 20, label: 'Hemoglobin (g/dL)' },
       findings: { type: 'string', label: 'Findings' },
       referredTo: { type: 'string', label: 'Referred to' },
@@ -82,7 +99,78 @@ export const ENTITIES = {
     },
     clinical: [],
   },
+
+  // Doctor's report: lab results, assessment, medicines and advice. Append-only like
+  // visits: a changed report is a new report, so nothing a doctor wrote is ever lost.
+  report: {
+    label: 'Report',
+    appendOnly: true,
+    topic: 'clinic-visit-events',
+    staffOnly: true,
+    fields: {
+      patientId: { type: 'string', required: true, label: 'Patient' },
+      visitId: { type: 'string', label: 'Examination' },
+      reportDate: { type: 'date', required: true, label: 'Report date' },
+      labResults: { type: 'string', label: 'Laboratory results' },
+      summary: { type: 'string', label: 'Report summary' },
+      diagnosis: { type: 'string', label: 'Diagnosis / assessment' },
+      medicines: { type: 'string', label: 'Medicines' },
+      instructions: { type: 'string', label: 'Treatment instructions' },
+      followUpDate: { type: 'date', label: 'Follow-up date' },
+      severity: { type: 'enum', values: ['', 'normal', 'attention', 'urgent', 'critical'], label: 'Doctor assessment' },
+    },
+    clinical: [],
+  },
 };
+
+/** The patient condition scale, most serious last (used for sorting and colours). */
+export const CONDITIONS = ['stable', 'attention', 'urgent', 'critical'];
+
+/**
+ * How likely two patient registrations are the same person (0-100).
+ * Uses phone, name (allowing small spelling differences), age, household and village.
+ * Name alone is never enough: a name match without another matching detail stays low.
+ */
+export function patientMatchScore(a = {}, b = {}, { ignoreSex = false } = {}) {
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9\u0900-\u097f ]/g, '').replace(/\s+/g, ' ').trim();
+  const digits = (s) => String(s || '').replace(/\D/g, '').slice(-10);
+  let score = 0;
+  const pa = digits(a.phone); const pb = digits(b.phone);
+  if (pa.length >= 7 && pa === pb) score += 45;
+  const na = norm(a.name); const nb = norm(b.name);
+  if (na && nb) {
+    if (na === nb) score += 30;
+    else if (editDistance(na, nb) <= Math.max(1, Math.floor(Math.min(na.length, nb.length) / 6))) score += 22;
+    else if (na.split(' ')[0] === nb.split(' ')[0]) score += 10;
+  }
+  if (Number.isFinite(a.age) && Number.isFinite(b.age) && a.age !== null && b.age !== null) {
+    const d = Math.abs(a.age - b.age);
+    if (d === 0) score += 12; else if (d <= 2) score += 7; else if (d > 5) score -= 15;
+  }
+  if (norm(a.household) && norm(a.household) === norm(b.household)) score += 15;
+  if (norm(a.village) && norm(a.village) === norm(b.village)) score += 5;
+  // While a form is being filled the sex may still be the default, so it is only used when asked.
+  if (!ignoreSex && a.sex && b.sex && a.sex !== b.sex) score -= 30;
+  return Math.max(0, Math.min(100, score));
+}
+
+/** Levenshtein distance, for small spelling differences in names. */
+export function editDistance(a, b) {
+  const dp = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    let prev = dp[0]; dp[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const tmp = dp[j];
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return dp[b.length];
+}
+
+/** A likely match (show "possible same person") and a strong match (suggest linking). */
+export const MATCH_POSSIBLE = 45;
+export const MATCH_STRONG = 70;
 
 export const OPS = ['CREATE', 'UPDATE', 'DELETE'];
 

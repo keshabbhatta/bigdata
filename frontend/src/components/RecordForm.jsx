@@ -1,7 +1,7 @@
 // A form generated from the shared schema. The same field rules are checked
 // here (instantly, offline) and again on the server.
 import { useState } from 'react';
-import { ENTITIES, isClinical, eddFromLmp } from '../../../shared/schema.js';
+import { ENTITIES, isClinical, eddFromLmp, validateChanges } from '../../../shared/schema.js';
 import { saveRecord, ValidationError } from '../offline/repository.js';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -10,12 +10,21 @@ import { wardFullName } from '../utils/format.js';
 import { AreaPicker } from './AreaPicker.jsx';
 import { t, tMsg } from '../i18n/index.jsx';
 import { isValidWard, inScope, upgradeWard } from '../../../shared/areas.js';
+import { ConditionPicker } from './Condition.jsx';
+import { DoctorSelect } from './DoctorSelect.jsx';
 
-const LONG_TEXT = new Set(['notes', 'findings', 'dangerSigns', 'outcome']);
+const LONG_TEXT = new Set(['notes', 'findings', 'dangerSigns', 'outcome', 'symptoms', 'labResults', 'summary', 'diagnosis', 'medicines', 'instructions']);
+// Fields that use the whole row.
+const WIDE = new Set(['name', 'condition', 'assignedDoctorId', 'severity']);
+// Fields shown only when they apply.
+const SHOW_IF = {
+  sampleType: (v) => v.sampleCollected === 'yes', sampleId: (v) => v.sampleCollected === 'yes', sampleSentTo: (v) => v.sampleCollected === 'yes',
+};
 const ENUM_LABELS = {
   female: 'Female', male: 'Male', other: 'Other', low: 'Low', moderate: 'Moderate', high: 'High',
   active: 'Active', delivered: 'Delivered', closed: 'Closed', general: 'General', immunization: 'Immunization',
   referral: 'Referral', ANC: 'ANC (antenatal)', PNC: 'PNC (postnatal)', '': 'Not known',
+  registration: 'Registration', yes: 'Yes', no: 'No',
 };
 
 function toForm(entity, fields, data) {
@@ -43,15 +52,17 @@ function fromForm(entity, values) {
  * @param {string[]} [p.wards]       wards the user can choose from (new records)
  * @param {Function} [p.afterSave]   extra local writes after saving (same offline queue)
  */
-export function RecordForm({ entity, title, fields, record, fixed = {}, wards = [], villages = [], afterSave, onClose, saveLabel, extra }) {
+export function RecordForm({ entity, title, fields, record, fixed = {}, wards = [], villages = [], afterSave, onClose, saveLabel, extra, extraTop, subform }) {
   const def = ENTITIES[entity];
-  const [values, setValues] = useState(() => toForm(entity, fields, record?.data || fixed.defaults));
+  const [values, setValues] = useState(() => toForm(entity, fields.includes('assignedDoctorId') ? [...fields, 'assignedDoctorName'] : fields, record?.data || fixed.defaults));
   // `wards` are the user's area scopes. A new record needs one real ward inside them;
   // if the user covers exactly one ward it is chosen automatically.
   const scopes = wards.map(upgradeWard);
   const singleWard = scopes.length === 1 && isValidWard(scopes[0]) ? scopes[0] : '';
   const [ward, setWard] = useState(record?.ward || fixed.ward || singleWard);
   const choosesWard = !record && !fixed.ward && !singleWard;
+  // Optional second record saved together with this one (e.g. the examination done at registration).
+  const [subValues, setSubValues] = useState(() => (subform ? toForm(subform.entity, subform.fields, subform.defaults) : {}));
   const [errors, setErrors] = useState([]);
   const [busy, setBusy] = useState(false);
   const sync = useSync();
@@ -75,7 +86,17 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
       const { defaults, ward: _w, ...fixedValues } = fixed;
       const changes = { ...fromForm(entity, values), ...fixedValues };
       if (!record) for (const k of Object.keys(changes)) if (changes[k] === null || changes[k] === '') delete changes[k];
+      // Check the sub-form before anything is saved, so nothing is saved half-way.
+      let subChanges = null;
+      if (subform) {
+        subChanges = Object.fromEntries(Object.entries(fromForm(subform.entity, subValues)).filter(([, v]) => v !== null && v !== ''));
+        const problems = validateChanges(subform.entity, { ...subChanges, ...subform.fixed, patientId: 'x' }, { requireAll: true });
+        if (problems.length) throw new ValidationError(problems);
+      }
       const saved = await saveRecord({ entity, id: record?.id, ward, op: record ? 'UPDATE' : 'CREATE', changes });
+      if (subform && saved?.id) {
+        await saveRecord({ entity: subform.entity, ward, op: 'CREATE', changes: { ...subChanges, ...subform.fixed, patientId: saved.id } });
+      }
       if (afterSave) await afterSave(saved, changes, ward);
       sync.schedule(800);
       toast(sync.isOffline ? t('Saved on this phone. It will sync when you are back online.') : t('Saved. Syncing now.'), sync.isOffline ? 'pending' : 'ok');
@@ -87,6 +108,49 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
     }
   };
 
+  // One control per field, built from the shared schema (also used for the sub-form).
+  const renderFields = (ent, list, vals, setVals) => {
+    const fdef = ENTITIES[ent];
+    const setOne = (k, v) => setVals((cur) => {
+      const next = { ...cur, [k]: v };
+      if (k === 'lmp' && ent === 'pregnancy' && v && !cur.edd) next.edd = eddFromLmp(v);
+      return next;
+    });
+    return list.filter((f) => !SHOW_IF[f] || SHOW_IF[f](vals)).map((f) => {
+      const spec = fdef.fields[f];
+      const full = LONG_TEXT.has(f) || WIDE.has(f);
+      const common = { value: vals[f] ?? '', onChange: (e) => setOne(f, e.target.value), id: `${ent}-${f}`, name: f };
+      let control;
+      if (f === 'condition' || f === 'severity') {
+        control = <ConditionPicker id={common.id} value={vals[f] || ''} onChange={(v) => setOne(f, v)}
+          values={f === 'severity' ? ['normal', 'attention', 'urgent', 'critical'] : undefined} />;
+      } else if (f === 'assignedDoctorId') {
+        control = <DoctorSelect id={common.id} ward={record?.ward || ward} value={vals.assignedDoctorId} name={vals.assignedDoctorName}
+          onChange={(id, name) => setVals((cur) => ({ ...cur, assignedDoctorId: id, assignedDoctorName: name }))} />;
+      } else if (spec.type === 'enum') {
+        control = (
+          <Select {...common}>
+            {!spec.values.includes('') && <option value="">{t('Choose…')}</option>}
+            {spec.values.map((v) => <option key={v} value={v}>{ENUM_LABELS[v] ? t(ENUM_LABELS[v]) : v}</option>)}
+          </Select>
+        );
+      } else if (LONG_TEXT.has(f)) {
+        control = <Textarea {...common} rows={3} />;
+      } else if (spec.type === 'number') {
+        control = <Input {...common} type="number" inputMode="decimal" step="any" min={spec.min} max={spec.max} />;
+      } else if (spec.type === 'date') {
+        control = <Input {...common} type="date" />;
+      } else {
+        control = <Input {...common} type={f === 'phone' ? 'tel' : 'text'} list={f === 'village' ? 'villages' : undefined} autoComplete="off" />;
+      }
+      return (
+        <Field key={`${ent}-${f}`} label={`${t(spec.label)}${spec.required ? ' *' : ''}`} clinical={isClinical(ent, f)} className={cx(full && 'sm:col-span-2')}>
+          {control}
+        </Field>
+      );
+    });
+  };
+
   const formId = `form-${entity}`;
   return (
     <Drawer
@@ -95,7 +159,7 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
       footer={(
         <>
           <Button variant="ghost" type="button" onClick={() => onClose(null)}>{t('Cancel')}</Button>
-          <Button type="submit" form={formId} disabled={busy}>{busy ? t('Saving…') : saveLabel || (record ? t('Save changes') : t({ patient: 'Save patient', pregnancy: 'Save pregnancy', visit: 'Save visit' }[entity]))}</Button>
+          <Button type="submit" form={formId} disabled={busy}>{busy ? t('Saving…') : saveLabel || (record ? t('Save changes') : t({ patient: 'Save patient', pregnancy: 'Save pregnancy', visit: 'Save visit', report: 'Save report' }[entity]))}</Button>
         </>
       )}
     >
@@ -113,40 +177,27 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
         {!record && !choosesWard && ward && (
           <p className="text-sm text-ink-soft sm:col-span-2">{t('Ward')}: <b className="text-ink">{wardFullName(ward)}</b></p>
         )}
-        {fields.map((f) => {
-          const spec = def.fields[f];
-          const full = LONG_TEXT.has(f) || f === 'name';
-          const common = { value: values[f] ?? '', onChange: (e) => set(f, e.target.value), id: `${entity}-${f}`, name: f };
-          let control;
-          if (spec.type === 'enum') {
-            control = (
-              <Select {...common}>
-                {!spec.values.includes('') && <option value="">{t('Choose…')}</option>}
-                {spec.values.map((v) => <option key={v} value={v}>{ENUM_LABELS[v] ? t(ENUM_LABELS[v]) : v}</option>)}
-              </Select>
-            );
-          } else if (LONG_TEXT.has(f)) {
-            control = <Textarea {...common} rows={3} />;
-          } else if (spec.type === 'number') {
-            control = <Input {...common} type="number" inputMode="decimal" step="any" min={spec.min} max={spec.max} />;
-          } else if (spec.type === 'date') {
-            control = <Input {...common} type="date" />;
-          } else {
-            control = <Input {...common} type={f === 'phone' ? 'tel' : 'text'} list={f === 'village' ? 'villages' : undefined} autoComplete="off" />;
-          }
-          return (
-            <Field key={f} label={`${t(spec.label)}${spec.required ? ' *' : ''}`} clinical={isClinical(entity, f)} className={cx(full && 'sm:col-span-2')}>
-              {control}
-            </Field>
-          );
-        })}
+        {extraTop && <div className="sm:col-span-2 empty:hidden">{extraTop(values, ward)}</div>}
+        {renderFields(entity, fields, values, setValues)}
+        {subform && (
+          <fieldset className="mt-1 grid grid-cols-1 gap-x-4 gap-y-3.5 rounded-xl border border-line p-4 sm:col-span-2 sm:grid-cols-2">
+            <legend className="px-1.5 text-[15px] font-semibold text-ink">{subform.title}</legend>
+            {subform.hint && <p className="-mt-1 text-[13px] text-ink-soft sm:col-span-2">{subform.hint}</p>}
+            {renderFields(subform.entity, subform.fields, subValues, setSubValues)}
+          </fieldset>
+        )}
         <datalist id="villages">{villages.map((v) => <option key={v} value={v} />)}</datalist>
-        {extra && <div className="sm:col-span-2">{extra}</div>}
+        {extra && <div className="sm:col-span-2">{typeof extra === 'function' ? extra(values, ward) : extra}</div>}
       </form>
     </Drawer>
   );
 }
 
-export const PATIENT_FIELDS = ['name', 'age', 'sex', 'phone', 'village', 'household', 'bloodGroup', 'allergies', 'chronicConditions', 'notes'];
+export const PATIENT_FIELDS = ['name', 'age', 'sex', 'phone', 'village', 'household', 'assignedDoctorId', 'smsConsent', 'bloodGroup', 'allergies', 'chronicConditions', 'notes'];
 export const PREGNANCY_FIELDS = ['lmp', 'edd', 'gravida', 'parity', 'riskLevel', 'bpSystolic', 'bpDiastolic', 'hemoglobin', 'weightKg', 'dangerSigns', 'nextVisitDate', 'status'];
-export const VISIT_FIELDS = ['type', 'date', 'bpSystolic', 'bpDiastolic', 'weightKg', 'temperatureC', 'hemoglobin', 'findings', 'referredTo', 'followUpDate'];
+export const VISIT_FIELDS = ['type', 'date', 'condition', 'bpSystolic', 'bpDiastolic', 'heartRate', 'temperatureC', 'spo2', 'weightKg', 'hemoglobin',
+  'symptoms', 'findings', 'sampleCollected', 'sampleType', 'sampleId', 'sampleSentTo', 'referredTo', 'followUpDate'];
+// The examination recorded together with a new registration (same fields, no visit type).
+export const EXAM_FIELDS = ['condition', 'bpSystolic', 'bpDiastolic', 'heartRate', 'temperatureC', 'spo2', 'weightKg', 'symptoms',
+  'sampleCollected', 'sampleType', 'sampleId', 'sampleSentTo'];
+export const REPORT_FIELDS = ['reportDate', 'severity', 'labResults', 'summary', 'diagnosis', 'medicines', 'instructions', 'followUpDate'];

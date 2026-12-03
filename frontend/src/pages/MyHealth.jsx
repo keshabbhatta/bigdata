@@ -50,6 +50,7 @@ export function MyHealth() {
       me,
       pregnancy: mine.filter((r) => r.entity === 'pregnancy').sort((a, b) => (b.data.lmp || '').localeCompare(a.data.lmp || ''))[0],
       visits: mine.filter((r) => r.entity === 'visit').sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')),
+      reports: mine.filter((r) => r.entity === 'report').sort((a, b) => (b.data.reportDate || '').localeCompare(a.data.reportDate || '')),
     };
   }, [user.patientId], undefined);
 
@@ -115,6 +116,22 @@ export function MyHealth() {
                   {t('One of your readings needs another check. Please show this to your health volunteer and keep your next appointment.')}
                 </p>
               )}
+            </Panel>
+          )}
+
+          {data.reports?.length > 0 && (
+            <Panel className="border-sky/30">
+              <PanelHead title={t('From your doctor')} hint={formatDate(data.reports[0].data.reportDate)} />
+              <div className="flex flex-col gap-2.5 px-5 py-4 text-[15px]">
+                {data.reports[0].data.severity === 'critical' || data.reports[0].data.severity === 'urgent' ? (
+                  <p className="rounded-lg bg-lali-wash px-3.5 py-2.5 font-semibold text-lali-deep">{t('Your doctor wants to see you soon. Please go to the health post or hospital as soon as possible.')}</p>
+                ) : null}
+                {[['Report summary', 'summary'], ['Medicines', 'medicines'], ['What to do', 'instructions']].map(([label, k]) => data.reports[0].data[k] && (
+                  <div key={k}><b className="block text-ink">{t(label)}</b><span className="whitespace-pre-line text-ink-2">{data.reports[0].data[k]}</span></div>
+                ))}
+                {data.reports[0].data.followUpDate && <p><b>{t('Next check-up')}:</b> {formatDate(data.reports[0].data.followUpDate)}</p>}
+                {data.reports[0].createdByName && <p className="text-[13px] text-ink-soft">{data.reports[0].createdByName}</p>}
+              </div>
             </Panel>
           )}
 

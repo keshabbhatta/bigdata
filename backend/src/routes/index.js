@@ -2,6 +2,7 @@ import { Router } from 'express';
 import express from 'express';
 import { requireAuth, requireRole, trackDevice, staffOrWorker } from '../middleware/auth.js';
 import * as auth from '../controllers/authController.js';
+import * as care from '../controllers/careController.js';
 import * as patients from '../controllers/patientController.js';
 import * as sync from '../controllers/syncController.js';
 import * as admin from '../controllers/adminController.js';
@@ -43,6 +44,9 @@ api.post('/sync/push', h(sync.push));
 api.post('/sync/pull', h(sync.pull));
 api.get('/sync/status', h(sync.status));
 
+api.get('/doctors', staffOrWorker, h(care.listDoctors));
+api.get('/notifications', requireRole('admin', 'supervisor'), h(care.listNotifications));
+api.post('/notifications', requireRole('admin', 'supervisor'), h(care.sendNotification));
 api.get('/conflicts', staffOrWorker, h(async (req, res) => res.json({ conflicts: await listConflicts(req.user, req.query.status || 'open') })));
 // Clinical decisions are made by supervisors (or admins), not by volunteers.
 api.post('/conflicts/:id/resolve', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await resolveConflict(req.user, req.params.id, req.body || {}, req.ip))));

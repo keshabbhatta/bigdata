@@ -11,6 +11,11 @@ export class ValidationError extends Error {
   constructor(problems) { super(problems.join('\n')); this.problems = problems; }
 }
 
+// Name of the signed-in person, shown as "recorded by" before the record has synced.
+function authorName() {
+  try { return JSON.parse(localStorage.getItem('rh.session'))?.user?.name || null; } catch { return null; }
+}
+
 function clean(changes) {
   return Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined));
 }
@@ -30,7 +35,7 @@ export async function saveRecord({ entity, id, ward, op, changes }) {
     const existing = await db.records.get(recordId);
     const base = existing || {
       id: recordId, entity, ward, data: {}, vv: {}, version: 0, deleted: false,
-      openConflicts: 0, serverSeq: 0, createdAt: new Date().toISOString(),
+      openConflicts: 0, serverSeq: 0, createdAt: new Date().toISOString(), createdByName: authorName(),
     };
     const diff = operation === 'UPDATE'
       ? Object.fromEntries(Object.entries(cleaned).filter(([k, v]) => !sameValue(base.data[k], v)))

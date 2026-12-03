@@ -16,15 +16,20 @@ export function SignalRibbon() {
   const navigate = useNavigate();
   // Quick background syncs finish in a blink; only show the ribbon if one lasts.
   const [slowSync, setSlowSync] = useState(false);
+  // A sync waiting many seconds usually means the (free) server is waking up.
+  const [verySlow, setVerySlow] = useState(false);
   useEffect(() => {
-    if (s.state !== 'syncing') { setSlowSync(false); return undefined; }
-    const t = setTimeout(() => setSlowSync(true), 700);
-    return () => clearTimeout(t);
+    if (s.state !== 'syncing') { setSlowSync(false); setVerySlow(false); return undefined; }
+    const a = setTimeout(() => setSlowSync(true), 700);
+    const b = setTimeout(() => setVerySlow(true), 8000);
+    return () => { clearTimeout(a); clearTimeout(b); };
   }, [s.state]);
 
   let view = null;
   if (s.state === 'syncing' && slowSync) {
-    view = { tone: 'sync', Icon: RefreshCw, msg: <><b>{t('Syncing.')}</b> {s.progress ? tMsg(s.progress) : t('Talking to the server')}…</> };
+    view = { tone: 'sync', Icon: RefreshCw, msg: <><b>{t('Syncing.')}</b> {verySlow && !s.progress?.startsWith('Sent') && !s.progress?.startsWith('Received')
+      ? t('The server is waking up. The first sync after a break can take up to a minute. Your work is safe on this phone.')
+      : <>{s.progress ? tMsg(s.progress) : t('Talking to the server')}…</>}</> };
   } else if (s.isOffline && s.state !== 'syncing') {
     view = {
       tone: 'off', Icon: WifiOff,

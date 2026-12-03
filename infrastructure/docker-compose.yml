@@ -55,6 +55,9 @@ x-api: &api
     SMTP_USER: ${SMTP_USER:-}
     SMTP_PASS: ${SMTP_PASS:-}
     MAIL_DEV_LOG: ${MAIL_DEV_LOG:-true}
+    # Patient SMS (Sparrow SMS, Nepal). Without them, messages are saved as "not set up".
+    SPARROW_SMS_TOKEN: ${SPARROW_SMS_TOKEN:-}
+    SPARROW_SMS_FROM: ${SPARROW_SMS_FROM:-}
     SEED_DEMO_DATA: "true"
     SERVE_FRONTEND: "false"
 
