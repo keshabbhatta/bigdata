@@ -23,7 +23,7 @@ const PROBLEMS = [
 const ROLES = [
   { tab: 'worker', icon: Footprints, tone: 'bg-pine text-white', title: 'I am a health volunteer', text: 'Register mothers and record visits, even with no signal.' },
   { tab: 'doctor', icon: Stethoscope, tone: 'bg-sky text-white', title: 'I am a doctor', text: 'See high-risk pregnancies first and decide between different readings.' },
-  { tab: 'patient', icon: HeartPulse, tone: 'bg-lali text-white', title: 'I am a mother', text: 'See your pregnancy week, next check-up and danger signs.' },
+  { tab: 'patient', icon: HeartPulse, tone: 'bg-lali text-white', title: 'I am a patient', text: 'See your next check-up and danger signs.' },
 ];
 
 const STEPS = [

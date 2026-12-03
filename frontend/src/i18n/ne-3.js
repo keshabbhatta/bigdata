@@ -512,7 +512,7 @@ export default {
   "Register mothers and record visits, even with no signal.": "सिग्नल नहुँदा पनि आमाहरू दर्ता गर्नुहोस् र भेट रेकर्ड गर्नुहोस्।",
   "I am a doctor": "म डाक्टर हुँ",
   "See high-risk pregnancies first and decide between different readings.": "उच्च जोखिमका गर्भावस्था पहिले हेर्नुहोस् र फरक रिडिङबीच निर्णय गर्नुहोस्।",
-  "I am a mother": "म आमा हुँ",
+  "I am a patient": "म बिरामी हुँ",
   "See your pregnancy week, next check-up and danger signs.": "आफ्नो गर्भको हप्ता, अर्को जाँच र खतराका संकेत हेर्नुहोस्।",
   "How Sewika works": "सेविकाले कसरी काम गर्छ",
   "Record anywhere": "जहाँ पनि रेकर्ड गर्नुहोस्",
