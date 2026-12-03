@@ -21,7 +21,7 @@ const TABS = [
 const SIGNUP_NOTE = {
   worker: 'Health worker accounts can sign in right away and see the ward you choose.',
   doctor: 'Doctor accounts can see every ward in the area you choose, so an administrator approves them before the first sign-in.',
-  patient: 'Your health post links the account to your health record. You can sign in after that.',
+  patient: 'You can use the account right away. Your health post then connects it to your health record.',
 };
 
 const DEMO = {

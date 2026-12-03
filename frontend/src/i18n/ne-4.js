@@ -179,4 +179,11 @@ export default {
   // Lab connection server messages
   "The laboratory connection is not set up on this server (LAB_API_KEY).": "यो सर्भरमा प्रयोगशाला जडान मिलाइएको छैन (LAB_API_KEY)।",
   "Wrong or missing laboratory key.": "प्रयोगशालाको कुञ्जी गलत छ वा छैन।",
+
+  // Patient accounts open at once
+  "You can use the account right away. Your health post then connects it to your health record.": "खाता तुरुन्तै प्रयोग गर्न सकिन्छ। त्यसपछि तपाईंको स्वास्थ्य चौकीले यसलाई तपाईंको स्वास्थ्य अभिलेखसँग जोड्छ।",
+  "Your account is ready.": "तपाईंको खाता तयार छ।",
+  "One more step: connect your health record": "एउटा काम बाँकी: तपाईंको स्वास्थ्य अभिलेख जोड्नुहोस्",
+  "Tell your health volunteer (FCHV) or health post that you made a Sewika account. They connect it to your health record using this email:": "आफ्नो महिला स्वास्थ्य स्वयंसेविका वा स्वास्थ्य चौकीलाई सेविका खाता बनाएको कुरा भन्नुहोस्। उहाँहरूले यो इमेलबाट तपाईंको स्वास्थ्य अभिलेख जोड्नुहुन्छ:",
+  "After that, your pregnancy progress, readings, reports and next check-up appear here by themselves. You do not need to sign in again.": "त्यसपछि तपाईंको गर्भावस्थाको प्रगति, जाँचका नतिजा, रिपोर्ट र अर्को जाँचको मिति यहाँ आफैँ देखिन्छ। फेरि साइन इन गर्नु पर्दैन।",
 };
