@@ -107,6 +107,8 @@ export function Home() {
   const { session } = useAuth();
   const navigate = useNavigate();
   useEffect(() => { document.title = 'Sewika (सेविका) – Health records that work without a signal'; }, []);
+  // Coming from another page (the app's logo, "Back to home"): always start at the very top.
+  useLayoutEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); }, []);
   useLayoutEffect(() => {
     if (!('IntersectionObserver' in window)) return undefined;
 
