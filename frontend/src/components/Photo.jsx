@@ -7,6 +7,8 @@ import { webpSet, jpg } from '../content/photos.js';
 import { cx } from './ui.jsx';
 
 export function Credit({ photo, className }) {
+  // Photos of our own (no credit or licence) show no credit line. (Keshab)
+  if (!photo.credit && !photo.license && !photo.page && !photo.licenseUrl) return null;
   const link = 'underline decoration-dotted underline-offset-2 hover:decoration-solid';
   return (
     <span className={className}>
@@ -39,7 +41,7 @@ function Caption({ photo, tone }) {
 export function Photo({ photo, className, imgClassName, tone = 'light', caption = true, eager = false, sizes }) {
   return (
     <figure className={cx('m-0', className)}>
-      <Picture photo={photo} eager={eager} sizes={sizes} className={cx('aspect-[3/2]', imgClassName)} />
+      <Picture photo={photo} eager={eager} sizes={sizes} className={cx('photo-float aspect-[3/2]', imgClassName)} />
       {caption && <Caption photo={photo} tone={tone} />}
     </figure>
   );

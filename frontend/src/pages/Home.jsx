@@ -53,6 +53,43 @@ function SyncStatusChip() {
   );
 }
 
+/**
+ * The tagline types itself, pauses, rubs out and types again. (Keshab's "Updated homepage visuals")
+ * The full text stays in place, invisible, so the badge never changes size, and screen readers read it once.
+ */
+function TypingTagline({ text }) {
+  const [typed, setTyped] = useState(text);
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setTyped(text); return undefined; }
+    const seg = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+    const chars = seg ? Array.from(seg.segment(text), ({ segment }) => segment) : Array.from(text);
+    let length = 0; let deleting = false; let pause = 0;
+    setTyped('');
+    const timer = setInterval(() => {
+      if (pause > 0) { pause -= 1; return; }
+      if (deleting) {
+        length = Math.max(0, length - 1);
+        setTyped(chars.slice(0, length).join(''));
+        if (length === 0) { deleting = false; pause = 10; }
+        return;
+      }
+      if (length === chars.length) { deleting = true; pause = 60; return; }
+      length += 1;
+      setTyped(chars.slice(0, length).join(''));
+    }, 45);
+    return () => clearInterval(timer);
+  }, [text]);
+  return (
+    <span className="relative inline-block">
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="invisible">{text}</span>
+      <span aria-hidden className="absolute inset-0 whitespace-nowrap">
+        {typed}<span className="ml-px inline-block h-[1em] translate-y-0.5 border-r-2 border-pine motion-safe:animate-pulse" />
+      </span>
+    </span>
+  );
+}
+
 function Brand({ onClick, small }) {
   return (
     <Link to="/home" onClick={onClick} aria-label={t('Sewika home page')} className="flex items-center gap-2.5 text-ink no-underline">
@@ -101,7 +138,7 @@ export function Home() {
       <section className="page-out mx-auto grid max-w-[1160px] items-center gap-10 px-4 pt-8 pb-20 md:px-8 md:pt-14 md:pb-28 lg:grid-cols-[1fr_1.02fr] lg:gap-14">
         <div>
           <p className="rise-seq inline-flex items-center gap-2 rounded-full bg-pine-wash px-3 py-1 text-[14px] font-semibold text-pine-deep" style={{ '--d': 0 }}>
-            <HeartPulse size={15} /> {t("For Nepal's female community health volunteers")}
+            <HeartPulse size={15} /> <TypingTagline text={t("For Nepal's female community health volunteers")} />
           </p>
           <h1 style={{ '--d': 1 }} className="rise-seq mt-4 max-w-[16ch] font-display text-[36px] leading-[1.12] font-bold tracking-tight text-ink md:text-[52px]">
             {t('Health records that work without a signal')}
@@ -112,10 +149,10 @@ export function Home() {
           </p>
           <div style={{ '--d': 3 }} className="rise-seq mt-7 flex flex-wrap gap-3">
             {session ? (
-              <Button as={Link} to="/" className="h-13 rounded-xl px-7 text-[17px]">{t('Open the app')} <ArrowRight size={19} /></Button>
+              <Button as={Link} to="/" className="cta-gradient cta-glow h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Open the app')} <ArrowRight size={19} /></Button>
             ) : (
               <>
-                <Button as={Link} to="/login?mode=signup" className="shine h-13 rounded-xl px-7 text-[17px]">{t('Start now')} <ArrowRight size={19} /></Button>
+                <Button as={Link} to="/login?mode=signup" className="cta-sky cta-glow shine h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Start now')} <ArrowRight size={19} /></Button>
                 <Button as={Link} to="/login" variant="accent" className="h-13 rounded-xl px-7 text-[17px]">{t('Try the demo')}</Button>
               </>
             )}
@@ -236,7 +273,7 @@ export function Home() {
         <div className="border-t border-line-soft">
           <div className="mx-auto flex max-w-[1160px] flex-col gap-2 px-4 py-5 text-[13px] text-ink-soft md:flex-row md:justify-between md:px-8">
             <span>© {num('2026')} Sewika. {t('Final-semester Big Data project.')} {t('Demo data is synthetic. Not for clinical use.')}</span>
-            <span>{t('Photos from Wikimedia Commons, credited under each photo. The people shown are not users of this app.')}</span>
+            <span>{t('Photo credits and licenses are shown where required. The people shown are not users of this app.')}</span>
           </div>
         </div>
       </footer>

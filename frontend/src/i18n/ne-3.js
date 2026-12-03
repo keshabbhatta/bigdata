@@ -566,4 +566,8 @@ export default {
   "I already have a code": "मसँग कोड छ",
   "A code has already been sent to your email. Type it below.": "तपाईंको इमेलमा कोड पठाइसकिएको छ। तल लेख्नुहोस्।",
   "Type the 6-digit code from the email we sent you.": "हामीले पठाएको इमेलको ६ अङ्कको कोड लेख्नुहोस्।",
+  // From Keshab's "Updated homepage visuals"
+  "Photo credits and licenses are shown where required. The people shown are not users of this app.": "आवश्यक परेका तस्बिरहरूमा श्रेय र इजाजत देखाइएको छ। तस्बिरमा देखिएका व्यक्तिहरू यो एपका प्रयोगकर्ता होइनन्।",
+  "A health worker checks an older man's blood pressure with help from another health worker.": "एक स्वास्थ्यकर्मीले अर्को स्वास्थ्यकर्मीको सहयोगमा एक वृद्ध पुरुषको रक्तचाप जाँच्दै।",
+  "A blood pressure check during a community health visit.": "समुदायमा स्वास्थ्य भ्रमणका क्रममा रक्तचाप जाँच।",
 };
