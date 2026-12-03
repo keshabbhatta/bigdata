@@ -3,6 +3,8 @@ import express from 'express';
 import { requireAuth, requireRole, trackDevice, staffOrWorker } from '../middleware/auth.js';
 import * as auth from '../controllers/authController.js';
 import * as care from '../controllers/careController.js';
+import * as lab from '../controllers/labController.js';
+import { listAlerts, markRead } from '../services/alertService.js';
 import * as patients from '../controllers/patientController.js';
 import * as sync from '../controllers/syncController.js';
 import * as admin from '../controllers/adminController.js';
@@ -33,6 +35,9 @@ api.get('/auth/mail-check', h(auth.mailCheck));
 api.get('/auth/me', requireAuth, auth.me);
 api.post('/auth/me/ward', requireAuth, h(auth.chooseWard));
 
+// Laboratory systems send results with their own key (X-Lab-Key), not a user sign-in.
+api.post('/lab/results', h(lab.receiveResults));
+
 api.use(requireAuth, trackDevice);
 
 api.get('/patients', staffOrWorker, h(patients.listPatients));
@@ -45,6 +50,9 @@ api.post('/sync/pull', h(sync.pull));
 api.get('/sync/status', h(sync.status));
 
 api.get('/doctors', staffOrWorker, h(care.listDoctors));
+api.get('/alerts', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await listAlerts(req.user.id))));
+api.post('/alerts/read', requireRole('admin', 'supervisor'), h(async (req, res) => { await markRead(req.user.id, req.body || {}); res.json({ ok: true }); }));
+api.get('/lab/status', requireRole('admin', 'supervisor'), lab.labStatus);
 api.get('/notifications', requireRole('admin', 'supervisor'), h(care.listNotifications));
 api.post('/notifications', requireRole('admin', 'supervisor'), h(care.sendNotification));
 api.get('/conflicts', staffOrWorker, h(async (req, res) => res.json({ conflicts: await listConflicts(req.user, req.query.status || 'open') })));

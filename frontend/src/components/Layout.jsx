@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Users, Baby, ClipboardList, RefreshCw, GitMerge, BarChart3, ShieldCheck, LogOut, HeartPulse, ChevronDown, Info,
-} from 'lucide-react';
+  LayoutDashboard, Users, Baby, ClipboardList, RefreshCw, GitMerge, BarChart3, ShieldCheck, LogOut, HeartPulse, ChevronDown, Info, Trash2 } from 'lucide-react';
 import { useAuth, isStaff, ROLE_NAMES } from '../context/AuthContext.jsx';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -15,6 +14,7 @@ import { cx } from './ui.jsx';
 import { scopesLabel, relativeTime, nameParts } from '../utils/format.js';
 import { t, LanguageSwitcher } from '../i18n/index.jsx';
 import { ThemeToggle } from './ThemeToggle.jsx';
+import { AlertsBell } from './AlertsBell.jsx';
 
 const BARS = { real: 4, '3g': 3, '2g': 2, flaky: 1, offline: 0 };
 
@@ -100,8 +100,13 @@ function UserMenu() {
           <Link to="/home" role="menuitem" onClick={() => setOpen(false)} className="flex items-center gap-2.5 border-t border-line-soft px-4 py-3 text-sm text-ink no-underline hover:bg-paper">
             <Info size={16} className="text-ink-soft" /> {t('About the project')}
           </Link>
-          <button type="button" role="menuitem" onClick={logout} className="flex w-full cursor-pointer items-center gap-2.5 border-t border-line-soft px-4 py-3 text-left text-sm text-lali-deep hover:bg-lali-wash">
+          <button type="button" role="menuitem" onClick={() => logout()} className="flex w-full cursor-pointer items-center gap-2.5 border-t border-line-soft px-4 py-3 text-left text-sm text-lali-deep hover:bg-lali-wash">
             <LogOut size={16} /> {t('Sign out')}
+          </button>
+          <button type="button" role="menuitem" onClick={() => {
+            if (window.confirm(t('Remove your records from this phone? Changes that have not synced yet will be lost. Use this on a shared phone.'))) logout({ removeData: true });
+          }} className="flex w-full cursor-pointer items-start gap-2.5 px-4 pb-3 text-left text-[13px] text-ink-soft hover:bg-lali-wash">
+            <Trash2 size={15} className="mt-0.5" /> {t('Sign out and remove my data from this phone')}
           </button>
         </div>
       )}
@@ -195,6 +200,7 @@ export function Layout() {
             <ThemeToggle tone="dark" />
               <SyncChip />
               {!patient && <ConflictBell />}
+              {isStaff(user) && <AlertsBell />}
               <UserMenu />
             </div>
           </div>

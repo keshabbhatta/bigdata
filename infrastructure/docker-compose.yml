@@ -58,6 +58,8 @@ x-api: &api
     # Patient SMS (Sparrow SMS, Nepal). Without them, messages are saved as "not set up".
     SPARROW_SMS_TOKEN: ${SPARROW_SMS_TOKEN:-}
     SPARROW_SMS_FROM: ${SPARROW_SMS_FROM:-}
+    # Laboratory connection: the secret key a lab's system sends in the X-Lab-Key header (16+ characters).
+    LAB_API_KEY: ${LAB_API_KEY:-}
     SEED_DEMO_DATA: "true"
     SERVE_FRONTEND: "false"
 

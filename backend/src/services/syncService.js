@@ -12,6 +12,7 @@
 //   7. Write the change to the outbox table                        (transactional outbox)
 // If anything fails, the whole transaction rolls back and the device retries later.
 
+import { addAlert, doctorsFor } from './alertService.js';
 import { ENTITIES, OPS, upcastEvent, validateChanges } from '../../../shared/schema.js';
 import { decideField, sameValue } from '../../../shared/merge.js';
 import { vvAddDot } from '../../../shared/versionVector.js';
@@ -171,8 +172,15 @@ async function applyInTransaction(client, event, user, deviceId, mode) {
   // readings: both examinations are kept, and the patient is flagged for a doctor's review.
   if (entity === 'visit' && op === 'CREATE' && data.patientId) {
     const review = await flagExaminationReview(client, { visitId: recordId, data, user, writeMeta, eventId });
-    if (review) conflicts.push({ field: 'examination', conflictId: review, recordId: data.patientId });
+    if (review) conflicts.push({ field: 'examination', conflictId: review.id, recordId: data.patientId });
+    if (review?.created) {
+      await addAlert(client, (await doctorsFor(client, review.patient)).filter((d) => d !== user.id),
+        { kind: 'review', patientId: data.patientId, ward, data: { patientName: review.patient.data?.name, by: user.name } });
+    }
   }
+
+  // Doctor alerts for the things a doctor must not miss.
+  await alertDoctors(client, { entity, op, recordId, ward, data, applied, user });
 
   const status = conflicts.length ? 'conflict' : 'applied';
   const result = { applied, skipped, noop, conflicts, mode, upcastedFrom: event.upcastedFrom };
@@ -196,6 +204,26 @@ async function applyInTransaction(client, event, user, deviceId, mode) {
     eventId, recordId, status, applied, skipped, noop, conflicts,
     serverSeq: updated.rows[0].server_seq, version: updated.rows[0].version,
   };
+}
+
+async function alertDoctors(client, { entity, op, recordId, ward, data, applied, user }) {
+  const others = (ids) => ids.filter((d) => d !== user.id);
+  if (entity === 'patient' && applied.includes('assignedDoctorId') && data.assignedDoctorId) {
+    const doctor = Number(data.assignedDoctorId);
+    if (Number.isInteger(doctor) && doctor !== user.id) {
+      await addAlert(client, [doctor], { kind: 'assigned', patientId: recordId, ward, data: { patientName: data.name, by: user.name } });
+    }
+    return;
+  }
+  if (op !== 'CREATE' || !data.patientId) return;
+  const patient = (await client.query('SELECT id, ward, data FROM records WHERE id = $1', [data.patientId])).rows[0] || { ward, data: {} };
+  if (entity === 'visit' && ['urgent', 'critical'].includes(data.condition)) {
+    await addAlert(client, others(await doctorsFor(client, patient)),
+      { kind: 'urgent', patientId: data.patientId, ward, data: { patientName: patient.data?.name, condition: data.condition, by: user.name } });
+  } else if (entity === 'labresult') {
+    await addAlert(client, others(await doctorsFor(client, patient)),
+      { kind: 'lab', patientId: data.patientId, ward, data: { patientName: patient.data?.name, testName: data.testName, flag: data.flag || '', lab: data.labName || '' } });
+  }
 }
 
 // Readings that matter clinically, and how far apart they must be to need a doctor's review.
@@ -232,7 +260,7 @@ async function flagExaminationReview(client, { visitId, data, user, writeMeta, e
   const clashing = others.filter((o) => differingReadings(mine, examReadings(o.data)).length);
   if (!clashing.length) return null;
 
-  const patient = (await client.query('SELECT id, ward, open_conflicts FROM records WHERE id = $1 FOR UPDATE', [data.patientId])).rows[0];
+  const patient = (await client.query('SELECT id, ward, open_conflicts, data FROM records WHERE id = $1 FOR UPDATE', [data.patientId])).rows[0];
   if (!patient) return null; // the patient record has not reached the server yet
   const obs = (visit, readings, meta) => ({
     value: { visitId: visit, date: meta.date, readings }, userId: meta.userId ?? null, userName: meta.userName ?? null,
@@ -245,7 +273,7 @@ async function flagExaminationReview(client, { visitId, data, user, writeMeta, e
   const open = (await client.query(
     "SELECT id, observations FROM conflicts WHERE record_id = $1 AND field = 'examination' AND status = 'open' FOR UPDATE", [patient.id],
   )).rows[0];
-  let id;
+  let id; let created = false;
   if (open) {
     const seen = new Set(open.observations.map((o) => o.value?.visitId));
     const merged = [...open.observations, ...observations.filter((o) => !seen.has(o.value.visitId))];
@@ -256,6 +284,7 @@ async function flagExaminationReview(client, { visitId, data, user, writeMeta, e
       "INSERT INTO conflicts (record_id, ward, entity, field, observations) VALUES ($1, $2, 'patient', 'examination', $3) RETURNING id",
       [patient.id, patient.ward, JSON.stringify(observations)],
     )).rows[0].id;
+    created = true;
   }
   // Bump the patient record so every device pulls it (and the review) on its next sync.
   await client.query(
@@ -263,7 +292,7 @@ async function flagExaminationReview(client, { visitId, data, user, writeMeta, e
        server_seq = nextval('record_seq'), updated_at = now() WHERE id = $1`,
     [patient.id],
   );
-  return id;
+  return { id, created, patient };
 }
 
 async function recordConflict(client, { rec, field, currentValue, currentMeta, incomingValue, writeMeta, eventId }) {

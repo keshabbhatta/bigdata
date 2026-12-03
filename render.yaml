@@ -34,3 +34,5 @@ services:
         sync: false          # optional: patient SMS through Sparrow SMS (sparrowsms.com)
       - key: SPARROW_SMS_FROM
         sync: false          # the sender name Sparrow SMS gave you
+      - key: LAB_API_KEY
+        generateValue: true  # secret key for laboratory systems (X-Lab-Key header)
