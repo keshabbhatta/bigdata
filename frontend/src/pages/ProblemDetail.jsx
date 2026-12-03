@@ -17,7 +17,7 @@ const tr = (s) => (typeof s === 'string' ? t(s) : s);
 
 /* ------------------------------------------------------------------ drawing helpers */
 
-const C = { ink: '#1c2638', soft: '#5f6878', line: '#e2dacb', paper: '#f7f3eb', pine: '#0b6f93', mint: '#7ccbe6', mari: '#eaa53c', lali: '#c22a40', sky: '#284f8a', white: '#ffffff' };
+const C = { ink: '#1c2638', soft: '#5f6878', line: '#e2dacb', paper: '#f7f3eb', pine: '#2f6bff', mint: '#8db4ff', mari: '#eaa53c', lali: '#c22a40', sky: '#2f6bff', white: '#ffffff' };
 const T = ({ x, y, children, size = 15, color = C.ink, weight = 600, anchor = 'middle' }) => (
   <text x={x} y={y} fontSize={size} fill={color} fontWeight={weight} textAnchor={anchor} fontFamily="IBM Plex Sans, IBM Plex Sans Devanagari, system-ui, sans-serif">{tr(children)}</text>
 );

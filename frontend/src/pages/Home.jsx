@@ -137,8 +137,8 @@ export function Home() {
       {/* ---------- first screen: promise, two buttons, photos ---------- */}
       <section className="page-out mx-auto grid max-w-[1160px] items-center gap-10 px-4 pt-8 pb-20 md:px-8 md:pt-14 md:pb-28 lg:grid-cols-[1fr_1.02fr] lg:gap-14">
         <div>
-          <p className="rise-seq inline-flex items-center gap-2 rounded-full bg-pine-wash px-3 py-1 text-[14px] font-semibold text-pine-deep" style={{ '--d': 0 }}>
-            <HeartPulse size={15} /> <TypingTagline text={t("For Nepal's female community health volunteers")} />
+          <p className="rise-seq text-[14px] font-semibold text-pine-deep" style={{ '--d': 0 }}>
+            <TypingTagline text={t("For Nepal's female community health volunteers")} />
           </p>
           <h1 style={{ '--d': 1 }} className="rise-seq mt-4 max-w-[16ch] font-display text-[36px] leading-[1.12] font-bold tracking-tight text-ink md:text-[52px]">
             {t('Health records that work without a signal')}
@@ -149,10 +149,10 @@ export function Home() {
           </p>
           <div style={{ '--d': 3 }} className="rise-seq mt-7 flex flex-wrap gap-3">
             {session ? (
-              <Button as={Link} to="/" className="cta-gradient cta-glow h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Open the app')} <ArrowRight size={19} /></Button>
+              <Button as={Link} to="/" className="cta-sunset cta-glow h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Open the app')} <ArrowRight size={19} /></Button>
             ) : (
               <>
-                <Button as={Link} to="/login?mode=signup" className="cta-sky cta-glow shine h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Start now')} <ArrowRight size={19} /></Button>
+                <Button as={Link} to="/login?mode=signup" variant="electric" className="shine h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Start now')} <ArrowRight size={19} /></Button>
                 <Button as={Link} to="/login" variant="accent" className="h-13 rounded-xl px-7 text-[17px]">{t('Try the demo')}</Button>
               </>
             )}
@@ -177,7 +177,7 @@ export function Home() {
           <div className="mt-7 grid gap-4 md:grid-cols-3">
             {ROLES.map((r) => (
               <Link key={r.tab} to={roleLink(r.tab)}
-                className="scroll-in group flex items-start gap-4 rounded-2xl border border-line bg-white p-5 text-ink no-underline transition active:scale-[.98] hover:-translate-y-1 hover:border-pine/40 hover:shadow-[0_14px_30px_-20px_rgba(11,111,147,.55)] md:flex-col md:p-6">
+                className="scroll-in group flex items-start gap-4 rounded-2xl border border-line bg-white p-5 text-ink no-underline transition active:scale-[.98] hover:-translate-y-1 hover:border-pine/40 hover:shadow-[0_14px_30px_-20px_rgba(47,107,255,.55)] md:flex-col md:p-6">
                 <span className={`hop-on-hover grid size-14 flex-none place-items-center rounded-2xl ${r.tone}`}><r.icon size={26} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-display text-[18px] font-semibold">{t(r.title)}</span>
