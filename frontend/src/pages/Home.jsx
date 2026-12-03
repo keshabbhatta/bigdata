@@ -1,7 +1,7 @@
 // Public home page ("Sajilo" design): a short promise, one main action, real photos of
 // health work in Nepal, and "I am a…" tiles that open the right sign-in.
 // The detailed explanations live on the three problem pages and in the project slides.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   WifiOff, BatteryLow, Users, Smartphone, HardDrive, RefreshCw, Footprints, Stethoscope, HeartPulse,
@@ -106,6 +106,26 @@ export function Home() {
   const { session } = useAuth();
   const navigate = useNavigate();
   useEffect(() => { document.title = 'Sewika (सेविका) – Health records that work without a signal'; }, []);
+  useLayoutEffect(() => {
+    if (!('IntersectionObserver' in window)) return undefined;
+
+    const root = document.documentElement;
+    const observer = new IntersectionObserver((entries, currentObserver) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-visible');
+        currentObserver.unobserve(entry.target);
+      });
+    }, { rootMargin: '0px 0px -48px 0px' });
+
+    root.classList.add('scroll-reveal-ready');
+    document.querySelectorAll('.scroll-in, .page-in').forEach((element) => observer.observe(element));
+
+    return () => {
+      observer.disconnect();
+      root.classList.remove('scroll-reveal-ready');
+    };
+  }, [session]);
   // The logo always brings you back to the very top of the home page.
   const toTop = (e) => {
     e.preventDefault();

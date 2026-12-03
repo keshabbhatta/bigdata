@@ -165,15 +165,20 @@
   }
 }
 
-/* Sections and tiles slide in as they scroll into view (only where the browser supports
-   scroll-linked animation; elsewhere they are simply shown). */
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    .scroll-in {
-      animation: rise-in linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 55%;
-    }
+/* Reveal homepage content as it enters the viewport when the observer is available. */
+@layer components {
+  html.scroll-reveal-ready .scroll-in,
+  html.scroll-reveal-ready .page-in {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity 550ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 550ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  html.scroll-reveal-ready .scroll-in.is-visible,
+  html.scroll-reveal-ready .page-in.is-visible {
+    visibility: visible;
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -191,13 +196,6 @@
 @keyframes page-out { to { transform: scale(0.94); opacity: 0.5; } }
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    /* the next page slides up over the last one as it comes into view */
-    .page-in {
-      transform-origin: 50% 0;
-      animation: page-in linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 70%;
-    }
     /* the page you are leaving sinks back a little */
     .page-out {
       transform-origin: 50% 100%;
