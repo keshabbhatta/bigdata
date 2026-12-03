@@ -35,7 +35,7 @@ function SyncChip() {
       className={cx(
         'inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-all duration-300',
         tone === 'ok' && 'border-white/15 bg-white/10 text-mint hover:bg-white/15',
-        tone === 'off' && 'border-marigold/40 bg-marigold text-ink',
+        tone === 'off' && 'border-marigold/40 bg-marigold text-night',
         tone === 'bad' && 'border-lali/40 bg-lali text-white',
         tone === 'sync' && 'stripes animate-flow border-mint/40 text-white',
       )}>

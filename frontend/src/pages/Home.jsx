@@ -1,7 +1,7 @@
 // Public home page ("Sajilo" design): a short promise, one main action, real photos of
 // health work in Nepal, and "I am a…" tiles that open the right sign-in.
 // The detailed explanations live on the three problem pages and in the project slides.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   WifiOff, BatteryLow, Users, Smartphone, HardDrive, RefreshCw, Footprints, Stethoscope, HeartPulse,
@@ -40,7 +40,7 @@ function SyncStatusChip() {
     return () => clearInterval(timer);
   }, []);
   const states = [
-    { icon: NoSignal, text: t('Offline. 3 visits saved on this phone'), tone: 'bg-marigold text-ink' },
+    { icon: NoSignal, text: t('Offline. 3 visits saved on this phone'), tone: 'bg-marigold text-night' },
     { icon: CloudUpload, text: t('Signal found. Syncing 3 changes…'), tone: 'bg-surface text-pine-deep' },
     { icon: CheckCircle2, text: t('All changes synced'), tone: 'bg-pine text-white' },
   ];
@@ -107,6 +107,26 @@ export function Home() {
   const { session } = useAuth();
   const navigate = useNavigate();
   useEffect(() => { document.title = 'Sewika (सेविका) – Health records that work without a signal'; }, []);
+  useLayoutEffect(() => {
+    if (!('IntersectionObserver' in window)) return undefined;
+
+    const root = document.documentElement;
+    const observer = new IntersectionObserver((entries, currentObserver) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-visible');
+        currentObserver.unobserve(entry.target);
+      });
+    }, { rootMargin: '0px 0px -48px 0px' });
+
+    root.classList.add('scroll-reveal-ready');
+    document.querySelectorAll('.scroll-in, .page-in').forEach((element) => observer.observe(element));
+
+    return () => {
+      observer.disconnect();
+      root.classList.remove('scroll-reveal-ready');
+    };
+  }, [session]);
   // The logo always brings you back to the very top of the home page.
   const toTop = (e) => {
     e.preventDefault();
@@ -139,8 +159,8 @@ export function Home() {
       {/* ---------- first screen: promise, two buttons, photos ---------- */}
       <section className="page-out mx-auto grid max-w-[1160px] items-center gap-10 px-4 pt-8 pb-20 md:px-8 md:pt-14 md:pb-28 lg:grid-cols-[1fr_1.02fr] lg:gap-14">
         <div>
-          <p className="rise-seq inline-flex items-center gap-2 rounded-full bg-pine-wash px-3 py-1 text-[14px] font-semibold text-pine-deep" style={{ '--d': 0 }}>
-            <HeartPulse size={15} /> <TypingTagline text={t("For Nepal's female community health volunteers")} />
+          <p className="rise-seq text-[14px] font-semibold text-pine-deep" style={{ '--d': 0 }}>
+            <TypingTagline text={t("For Nepal's female community health volunteers")} />
           </p>
           <h1 style={{ '--d': 1 }} className="rise-seq mt-4 max-w-[16ch] font-display text-[36px] leading-[1.12] font-bold tracking-tight text-ink md:text-[52px]">
             {t('Health records that work without a signal')}
@@ -151,10 +171,10 @@ export function Home() {
           </p>
           <div style={{ '--d': 3 }} className="rise-seq mt-7 flex flex-wrap gap-3">
             {session ? (
-              <Button as={Link} to="/" className="cta-gradient cta-glow h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Open the app')} <ArrowRight size={19} /></Button>
+              <Button as={Link} to="/" className="cta-sunset cta-glow h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Open the app')} <ArrowRight size={19} /></Button>
             ) : (
               <>
-                <Button as={Link} to="/login?mode=signup" className="cta-sky cta-glow shine h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Start now')} <ArrowRight size={19} /></Button>
+                <Button as={Link} to="/login?mode=signup" variant="electric" className="shine h-13 rounded-xl px-7 text-[17px] hover:brightness-110">{t('Start now')} <ArrowRight size={19} /></Button>
                 <Button as={Link} to="/login" variant="accent" className="h-13 rounded-xl px-7 text-[17px]">{t('Try the demo')}</Button>
               </>
             )}
@@ -179,7 +199,7 @@ export function Home() {
           <div className="mt-7 grid gap-4 md:grid-cols-3">
             {ROLES.map((r) => (
               <Link key={r.tab} to={roleLink(r.tab)}
-                className="scroll-in group flex items-start gap-4 rounded-2xl border border-line bg-surface p-5 text-ink no-underline transition active:scale-[.98] hover:-translate-y-1 hover:border-pine/40 hover:shadow-[0_14px_30px_-20px_rgba(11,111,147,.55)] md:flex-col md:p-6">
+                className="scroll-in group flex items-start gap-4 rounded-2xl border border-line bg-surface p-5 text-ink no-underline transition active:scale-[.98] hover:-translate-y-1 hover:border-pine/40 hover:shadow-[0_14px_30px_-20px_rgba(47,107,255,.55)] md:flex-col md:p-6">
                 <span className={`hop-on-hover grid size-14 flex-none place-items-center rounded-2xl ${r.tone}`}><r.icon size={26} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-display text-[18px] font-semibold">{t(r.title)}</span>
@@ -214,7 +234,7 @@ export function Home() {
                   )}
                   <span className="relative grid size-12 flex-none place-items-center rounded-2xl bg-pine-wash text-pine ring-4 ring-white">
                     <s.icon size={22} />
-                    <span className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-marigold text-[12px] font-bold text-ink">{num(String(i + 1))}</span>
+                    <span className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-marigold text-[12px] font-bold text-night">{num(String(i + 1))}</span>
                   </span>
                   <span>
                     <span className="block font-display text-[17px] font-semibold text-ink">{t(s.title)}</span>

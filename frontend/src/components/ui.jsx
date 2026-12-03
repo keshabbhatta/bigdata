@@ -33,12 +33,13 @@ export function useCountUp(value, duration = 900, enabled = true) {
 }
 
 const BTN = {
-  primary: 'bg-pine text-white border-transparent shadow-sm shadow-pine/20 hover:bg-pine-strong hover:shadow-md hover:shadow-pine/25',
+  primary: 'bg-sunset text-night border-transparent shadow-sm shadow-sunset/20 hover:bg-sunset-deep hover:shadow-md hover:shadow-sunset/25',
+  electric: 'bg-pine text-white border-transparent shadow-sm shadow-pine/20 hover:bg-pine-strong hover:shadow-md hover:shadow-pine/25',
   ghost: 'bg-surface border-line text-ink hover:border-ink-soft hover:shadow-sm',
   danger: 'bg-lali text-white border-transparent hover:bg-lali-strong',
   light: 'bg-surface text-ink border-transparent hover:bg-paper',
   glass: 'bg-white/10 text-white border-white/15 backdrop-blur hover:bg-white/20',
-  accent: 'bg-marigold text-ink border-transparent shadow-sm shadow-marigold/30 hover:brightness-105 hover:shadow-md',
+  accent: 'bg-sunset text-night border-transparent shadow-sm shadow-sunset/30 hover:bg-sunset-deep hover:shadow-md',
 };
 
 export function Button({ variant = 'primary', size, className, as: As = 'button', ...props }) {
@@ -171,7 +172,7 @@ export function SkeletonRows({ rows = 3 }) {
   );
 }
 
-const AVATAR_COLORS = ['#0b6f93', '#284f8a', '#95192d', '#8f5a0b', '#2d3a50', '#6a4c7d'];
+const AVATAR_COLORS = ['#2f6bff', '#1e50c2', '#95192d', '#8f5a0b', '#2d3a50', '#6a4c7d'];
 export function Avatar({ name = '?', seed = '', size = 'md' }) {
   const initials = name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
   let h = 0;

@@ -3,8 +3,8 @@
 @import "tailwindcss";
 
 /* Palette taken from Nepal's female community health volunteers (FCHVs) and their villages:
-   pine  = the volunteer's blue sari (primary actions, synced),
-   sky   = the darker blue of the sari border (information),
+   pine  = electric blue for links, synced states and information,
+   sunset = warm orange for primary actions,
    lali  = sindoor and tika crimson (conflict / danger),
    marigold = festival marigold (offline / waiting / highlights),
    ink   = deep indigo for text, paper = handmade lokta paper. */
@@ -15,23 +15,25 @@
   --color-line: #e2dacb;
   --color-line-soft: #eee8dc;
   --color-paper: #f7f3eb;
-  --color-pine: #0b6f93;
-  --color-pine-deep: #08546f;
-  --color-pine-wash: #e1f0f6;
-  --color-mint: #7ccbe6;
+  --color-pine: #2f6bff;
+  --color-pine-deep: #1e50c2;
+  --color-pine-wash: #eaf0ff;
+  --color-mint: #8db4ff;
+  --color-sunset: #ff7a1a;
+  --color-sunset-deep: #e6650c;
   --color-marigold: #eaa53c;
   --color-marigold-deep: #8f5a0b;
   --color-marigold-wash: #fcf0dc;
   --color-lali: #c22a40;
   --color-lali-deep: #95192d;
   --color-lali-wash: #fbe8ea;
-  --color-sky: #284f8a;
-  --color-sky-wash: #e6ecf6;
+  --color-sky: #2f6bff;
+  --color-sky-wash: #eaf0ff;
   /* Card and panel background (white in light mode, dark slate in dark mode). */
   --color-surface: #ffffff;
-  /* Backgrounds behind white text: they stay dark in both modes. */
+  /* Backgrounds behind white text, and dark text on orange: they stay the same in both modes. */
   --color-night: #1c2638;
-  --color-pine-strong: #08546f;
+  --color-pine-strong: #1e50c2;
   --color-lali-strong: #95192d;
   --color-marigold-strong: #8f5a0b;
 
@@ -77,8 +79,8 @@
   @keyframes slow-zoom { from { transform: scale(1); } to { transform: scale(1.06); } }
   @keyframes progress { from { width: 0; } to { width: 100%; } }
   @keyframes glow-cycle {
-    0%, 100% { box-shadow: 0 0 6px 1px rgba(236, 72, 153, .24), 0 0 12px 2px rgba(220, 38, 38, .16); }
-    50% { box-shadow: 0 0 10px 2px rgba(236, 72, 153, .3), 0 0 18px 4px rgba(220, 38, 38, .24); }
+    0%, 100% { box-shadow: 0 0 6px 1px rgba(255, 122, 26, .24), 0 0 12px 2px rgba(255, 122, 26, .16); }
+    50% { box-shadow: 0 0 10px 2px rgba(255, 122, 26, .3), 0 0 18px 4px rgba(255, 122, 26, .24); }
   }
   @keyframes twinkle { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.9; } }
 }
@@ -96,18 +98,20 @@ html.dark {
   --color-paper: #0e151f;
   --color-surface: #162030;
   --color-night: #0a1018;
-  --color-pine: #2f9fc7;
-  --color-pine-deep: #8fd6ef;
-  --color-pine-wash: #10303d;
-  --color-mint: #7ccbe6;
+  --color-pine: #5b8cff;
+  --color-pine-deep: #a9c1ff;
+  --color-pine-wash: #16224a;
+  --color-mint: #8db4ff;
+  --color-sunset: #ff8a33;
+  --color-sunset-deep: #ff7a1a;
   --color-marigold: #eaa53c;
   --color-marigold-deep: #f5c46f;
   --color-marigold-wash: #33270f;
   --color-lali: #ec6177;
   --color-lali-deep: #ff9fb0;
   --color-lali-wash: #3b1920;
-  --color-sky: #5b8fdb;
-  --color-sky-wash: #172540;
+  --color-sky: #5b8cff;
+  --color-sky-wash: #16224a;
 }
 html.dark ::selection { color: #0e151f; }
 
@@ -118,7 +122,7 @@ html.dark ::selection { color: #0e151f; }
     font-variant-numeric: tabular-nums;
   }
   :focus-visible { @apply rounded outline-3 outline-offset-2 outline-sky; }
-  ::selection { background: var(--color-marigold); color: var(--color-ink); }
+  ::selection { background: var(--color-sunset); color: var(--color-ink); }
 }
 
 /* Photos lift a little under the finger or mouse. (Keshab) */
@@ -132,8 +136,7 @@ html.dark ::selection { color: #0e151f; }
 
 /* Glowing gradient buttons. (Keshab) */
 @utility cta-glow { animation: glow-cycle 2.4s ease-in-out infinite; }
-@utility cta-gradient { background-image: linear-gradient(110deg, #db2777 0%, #ec4899 52%, #dc2626 100%); }
-@utility cta-sky { background-image: linear-gradient(110deg, #075985, #0369a1 55%, #075985); }
+@utility cta-sunset { background-image: linear-gradient(110deg, var(--color-sunset), #ff9148 52%, var(--color-sunset)); }
 
 /* Brand colour of the navigation bar and dark bands: the deep blue of the sari border. */
 @utility bg-brand {
@@ -200,15 +203,20 @@ html.dark ::selection { color: #0e151f; }
   }
 }
 
-/* Sections and tiles slide in as they scroll into view (only where the browser supports
-   scroll-linked animation; elsewhere they are simply shown). */
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    .scroll-in {
-      animation: rise-in linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 55%;
-    }
+/* Reveal homepage content as it enters the viewport when the observer is available. */
+@layer components {
+  html.scroll-reveal-ready .scroll-in,
+  html.scroll-reveal-ready .page-in {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity 550ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 550ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  html.scroll-reveal-ready .scroll-in.is-visible,
+  html.scroll-reveal-ready .page-in.is-visible {
+    visibility: visible;
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -226,13 +234,6 @@ html.dark ::selection { color: #0e151f; }
 @keyframes page-out { to { transform: scale(0.94); opacity: 0.5; } }
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    /* the next page slides up over the last one as it comes into view */
-    .page-in {
-      transform-origin: 50% 0;
-      animation: page-in linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 70%;
-    }
     /* the page you are leaving sinks back a little */
     .page-out {
       transform-origin: 50% 100%;
@@ -262,5 +263,5 @@ html.dark ::selection { color: #0e151f; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; }
-  .cta-glow { animation: none !important; box-shadow: 0 0 6px 1px rgba(236, 72, 153, .24), 0 0 12px 2px rgba(220, 38, 38, .16); }
+  .cta-glow { animation: none !important; box-shadow: 0 0 6px 1px rgba(255, 122, 26, .24), 0 0 12px 2px rgba(255, 122, 26, .16); }
 }

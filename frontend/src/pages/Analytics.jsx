@@ -13,7 +13,7 @@ import { NATION, isValidWard } from '../../../shared/areas.js';
 import { t, num } from '../i18n/index.jsx';
 
 // Grid, axis text and the neutral bar colour follow light / dark mode (CSS variables).
-const C = { pine: '#0b6f93', lali: '#c22a40', marigold: '#eaa53c', sky: '#284f8a', ink: 'var(--color-ink-2)', grid: 'var(--color-line)', soft: 'var(--color-ink-soft)' };
+const C = { pine: '#2f6bff', lali: '#c22a40', marigold: '#eaa53c', sky: '#2f6bff', ink: 'var(--color-ink-2)', grid: 'var(--color-line)', soft: 'var(--color-ink-soft)' };
 const TYPE_COLORS = { ANC: C.lali, general: C.ink, immunization: C.sky, referral: C.marigold, PNC: C.pine };
 const TYPE_NAMES = { ANC: 'Antenatal', PNC: 'Postnatal', general: 'General', immunization: 'Immunization', referral: 'Referral' };
 const axis = { fontSize: 12, fill: C.soft };
