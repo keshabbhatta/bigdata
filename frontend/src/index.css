@@ -95,9 +95,9 @@ html.dark {
   --color-ink-soft: #97a3b4;
   --color-line: #2c3747;
   --color-line-soft: #222c3a;
-  --color-paper: #0e151f;
-  --color-surface: #162030;
-  --color-night: #0a1018;
+  --color-paper: #090A10;
+  --color-surface: #12141c;
+  --color-night: #090A10;
   --color-pine: #5b8cff;
   --color-pine-deep: #a9c1ff;
   --color-pine-wash: #16224a;
@@ -113,7 +113,7 @@ html.dark {
   --color-sky: #5b8cff;
   --color-sky-wash: #16224a;
 }
-html.dark ::selection { color: #0e151f; }
+html.dark ::selection { color: #090A10; }
 
 @layer base {
   html, body, #root { height: 100%; }

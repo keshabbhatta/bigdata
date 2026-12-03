@@ -2,7 +2,7 @@
 // button saves a choice in this browser ('rh.theme').
 const KEY = 'rh.theme';
 export const THEME_EVENT = 'sewika:theme';
-const BAR = { light: '#17325a', dark: '#10233f' };
+const BAR = { light: '#17325a', dark: '#090A10' };
 
 const saved = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const systemDark = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
