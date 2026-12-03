@@ -60,6 +60,36 @@ export function MyHealth() {
   const pct = useMemo(() => Math.min(100, ((weeks || 0) / 40) * 100), [weeks]);
 
   if (data === undefined) return null;
+  if (!data.me && !user.patientId) {
+    // New account, not yet connected to a record at the health post.
+    return (
+      <>
+        <div className="mb-6">
+          <h1 className="font-condensed text-[28px] font-semibold tracking-tight md:text-[34px]">{t('Namaste, {name}', { name: (user.name || '').split(' ')[0] })}</h1>
+          <p className="mt-1 text-ink-soft">{t('Your account is ready.')}</p>
+        </div>
+        <Panel>
+          <div className="flex flex-col gap-4 px-6 py-6">
+            <div className="flex items-start gap-3">
+              <ShieldCheck size={22} className="mt-0.5 flex-none text-pine" />
+              <div>
+                <b className="text-[17px]">{t('One more step: connect your health record')}</b>
+                <p className="mt-1 text-ink-2">{t('Tell your health volunteer (FCHV) or health post that you made a Sewika account. They connect it to your health record using this email:')}</p>
+                <p className="mt-2 inline-block rounded-md bg-paper px-3 py-1.5 font-semibold break-all">{user.username}</p>
+              </div>
+            </div>
+            <p className="text-ink-soft">{t('After that, your pregnancy progress, readings, reports and next check-up appear here by themselves. You do not need to sign in again.')}</p>
+          </div>
+        </Panel>
+        <Panel className="mt-5">
+          <PanelHead title={t('Go to the health post at once if you have')} />
+          <ul className="grid gap-x-6 gap-y-2 px-6 py-4 sm:grid-cols-2">
+            {DANGER_SIGNS.map((s) => <li key={s} className="flex items-start gap-2 text-ink-2"><AlertTriangle size={16} className="mt-1 flex-none text-lali" /> {t(s)}</li>)}
+          </ul>
+        </Panel>
+      </>
+    );
+  }
   if (!data.me) {
     return <Panel><Empty title={t('Your record is on its way')}>{t('Connect to the internet once so your health record can be downloaded to this phone.')}</Empty></Panel>;
   }

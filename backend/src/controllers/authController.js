@@ -38,7 +38,7 @@ export async function login(req, res) {
     return res.status(401).json({ error: `Email/username or password is incorrect.${hint}` });
   }
   if (!user.active) return res.status(403).json({ error: 'This account has been switched off. Contact your administrator.' });
-  if (!user.approved) return res.status(403).json({ error: pendingMessage(user).replace('Account created. ', ''), pending: true });
+  if (!user.approved && user.role !== 'patient') return res.status(403).json({ error: pendingMessage(user).replace('Account created. ', ''), pending: true });
   await audit({ id: user.id, username: user.username }, 'auth.login', user.username, { deviceId: req.body.deviceId }, clientIp(req));
   res.json({ token: signToken(user), user: publicUser(user) });
 }
@@ -49,7 +49,7 @@ export async function register(req, res) {
   signups.record(clientIp(req));
   const user = await registerAccount(req.body || {});
   await audit({ id: user.id, username: user.username }, 'auth.register', user.username, { role: user.role, wards: user.wards, approved: user.approved }, clientIp(req));
-  if (!user.approved) return res.status(201).json({ pending: true, message: pendingMessage(user) });
+  if (!user.approved && user.role !== 'patient') return res.status(201).json({ pending: true, message: pendingMessage(user) });
   res.status(201).json({ token: signToken(user), user: publicUser(user) });
 }
 
@@ -87,7 +87,7 @@ export async function googleLogin(req, res) {
     await audit({ id: user.id, username: user.username }, 'auth.register_google', info.email, { role: user.role, approved: user.approved }, clientIp(req));
   }
   if (!user.active) return res.status(403).json({ error: 'This account has been switched off. Contact your administrator.' });
-  if (!user.approved) return res.json({ pending: true, message: pendingMessage(user) });
+  if (!user.approved && user.role !== 'patient') return res.json({ pending: true, message: pendingMessage(user) });
   await audit({ id: user.id, username: user.username }, 'auth.login_google', info.email, null, clientIp(req));
   res.json({ token: signToken(user), user: publicUser(user) });
 }

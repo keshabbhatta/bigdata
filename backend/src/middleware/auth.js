@@ -48,7 +48,9 @@ export async function requireAuth(req, res, next) {
   } catch {
     u = undefined; // database briefly unreachable (e.g. during failover): trust the token
   }
-  if (u === null || (u && (!u.active || !u.approved))) {
+  // A patient's own account works right away: until the health post links it to
+  // her patient record (which also marks it approved) she simply sees no records.
+  if (u === null || (u && (!u.active || (!u.approved && u.role !== 'patient')))) {
     return res.status(401).json({ error: 'This account has been switched off. Contact your administrator.' });
   }
   req.user = u
