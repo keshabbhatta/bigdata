@@ -186,4 +186,5 @@ export default {
   "One more step: connect your health record": "एउटा काम बाँकी: तपाईंको स्वास्थ्य अभिलेख जोड्नुहोस्",
   "Tell your health volunteer (FCHV) or health post that you made a Sewika account. They connect it to your health record using this email:": "आफ्नो महिला स्वास्थ्य स्वयंसेविका वा स्वास्थ्य चौकीलाई सेविका खाता बनाएको कुरा भन्नुहोस्। उहाँहरूले यो इमेलबाट तपाईंको स्वास्थ्य अभिलेख जोड्नुहुन्छ:",
   "After that, your pregnancy progress, readings, reports and next check-up appear here by themselves. You do not need to sign in again.": "त्यसपछि तपाईंको गर्भावस्थाको प्रगति, जाँचका नतिजा, रिपोर्ट र अर्को जाँचको मिति यहाँ आफैँ देखिन्छ। फेरि साइन इन गर्नु पर्दैन।",
+  "See your next check-up and danger signs.": "आफ्नो अर्को जाँचको मिति र खतराका लक्षण हेर्नुहोस्।",
 };
