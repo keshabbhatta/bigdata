@@ -4,7 +4,7 @@
 // checking against that hash. A new person can only sign in online.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, setToken } from '../services/api.js';
-import { db, clearLocalData } from '../offline/indexedDB.js';
+import { switchDatabaseTo, deleteDatabaseOf } from '../offline/indexedDB.js';
 import { syncEngine } from '../offline/syncEngine.js';
 import { t } from '../i18n/index.jsx';
 
@@ -71,15 +71,12 @@ export function AuthProvider({ children }) {
     if (s.state === 'auth') setSession((cur) => (cur ? { ...cur, expired: true } : cur));
   }), []);
 
+  // Each person has their own local database: switching users keeps everyone's data
+  // (and unsynced changes, which go out the next time that person signs in).
   const prepareDevice = async (username) => {
     const last = localStorage.getItem('rh.lastUser');
-    if (last && last !== username) {
-      const pending = await db.outbox.where('status').equals('PENDING').count();
-      if (pending > 0) {
-        throw new Error(`${pending} changes by ${last} have not synced yet. Connect to the internet and sync before another person signs in on this phone.`);
-      }
-      await clearLocalData();
-    }
+    if (last !== username) syncEngine.stop();
+    await switchDatabaseTo(username);
     localStorage.setItem('rh.lastUser', username);
   };
 
@@ -149,10 +146,21 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  const logout = useCallback(() => {
+  // removeData: also delete this person's copy from the phone (for shared phones).
+  const logout = useCallback(async ({ removeData = false } = {}) => {
+    const username = session?.user?.username;
+    syncEngine.stop();
     localStorage.removeItem(SESSION_KEY);
+    if (removeData && username) {
+      await deleteDatabaseOf(username);
+      for (const k of Object.keys(localStorage)) {
+        if (k.startsWith('rh.cred.')) {
+          try { if (JSON.parse(localStorage.getItem(k))?.user?.username === username) localStorage.removeItem(k); } catch { /* ignore */ }
+        }
+      }
+    }
     setSession(null);
-  }, []);
+  }, [session]);
 
   const value = useMemo(() => ({ session, user: session?.user || null, login, register, loginWithGoogle, logout, updateUser }), [session, login, register, loginWithGoogle, logout, updateUser]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

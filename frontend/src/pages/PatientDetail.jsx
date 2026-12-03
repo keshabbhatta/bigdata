@@ -108,7 +108,7 @@ const READINGS = [
   ['hemoglobin', (d) => d.hemoglobin && `${t('Hb')} ${d.hemoglobin}`, (d) => d.hemoglobin < 10],
 ];
 
-function ExamItem({ v }) {
+function ExamItem({ v, labs }) {
   const d = v.data;
   const chips = READINGS.map(([k, text, bad]) => [k, text(d), bad(d)]).filter(([, text]) => text);
   return (
@@ -133,11 +133,31 @@ function ExamItem({ v }) {
         {d.findings && <div><b>{t('Findings')}:</b> {d.findings}</div>}
         {d.sampleCollected === 'yes' && (
           <div className="flex items-start gap-1.5"><FlaskConical size={15} className="mt-0.5 flex-none text-sky" />
-            <span>{t('Sample collected')}: {[d.sampleType, d.sampleId && `#${d.sampleId}`, d.sampleSentTo && t('sent to {place}', { place: d.sampleSentTo })].filter(Boolean).join(', ') || t('Yes')}</span></div>
+            <span>{t('Sample collected')}: {[d.sampleType, d.sampleId && `#${d.sampleId}`, d.sampleSentTo && t('sent to {place}', { place: d.sampleSentTo })].filter(Boolean).join(', ') || t('Yes')}
+              {' '}{labs?.length ? <Badge tone="sky">{t('Result received')}</Badge> : <Badge tone="neutral">{t('Waiting for the result')}</Badge>}</span></div>
         )}
         {d.referredTo && <div>{t('Referred to {place}', { place: d.referredTo })}</div>}
         {d.followUpDate && <div>{t('Follow-up on {date}', { date: formatDate(d.followUpDate) })}</div>}
       </div>
+    </li>
+  );
+}
+
+function LabItem({ l }) {
+  const d = l.data;
+  const tone = d.flag === 'critical' ? 'lali' : d.flag === 'abnormal' ? 'marigold' : 'pine';
+  return (
+    <li className="relative ml-1.5 border-l-2 border-line-soft py-3.5 pl-6.5 before:absolute before:top-[18px] before:-left-[7px] before:size-3 before:rounded-full before:border-2 before:border-sky before:bg-surface">
+      <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-ink-soft">
+        <span>{formatDate(d.resultDate)}</span>
+        {d.labName && <span>· {d.labName}</span>}
+        {d.sampleId && <span>· {t('Sample')} #{d.sampleId}</span>}
+      </div>
+      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1.5 font-semibold text-sky"><FlaskConical size={16} /> {t('Lab result')}: {d.testName}</span>
+        {d.flag && <Badge tone={tone}>{t({ normal: 'Normal', abnormal: 'Abnormal', critical: 'Critical' }[d.flag])}</Badge>}
+      </div>
+      <p className="mt-1 text-sm text-ink-2"><b className="text-ink">{d.result}{d.unit ? ` ${d.unit}` : ''}</b>{d.referenceRange ? ` · ${t('normal')} ${d.referenceRange}` : ''}</p>
     </li>
   );
 }
@@ -187,10 +207,16 @@ export function PatientDetail() {
   const pregnancies = useMemo(() => related.filter((r) => r.entity === 'pregnancy').sort((a, b) => (b.data.lmp || '').localeCompare(a.data.lmp || '')), [related]);
   const visits = useMemo(() => related.filter((r) => r.entity === 'visit').sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')), [related]);
   // Examinations and doctor reports together, newest first.
-  const timeline = useMemo(() => related.filter((r) => r.entity === 'visit' || r.entity === 'report')
-    .map((r) => ({ r, date: r.entity === 'report' ? r.data.reportDate : r.data.date }))
+  const timeline = useMemo(() => related.filter((r) => ['visit', 'report', 'labresult'].includes(r.entity))
+    .map((r) => ({ r, date: r.entity === 'report' ? r.data.reportDate : r.entity === 'labresult' ? r.data.resultDate : r.data.date }))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.r.updatedAt || 0) - (a.r.updatedAt || 0)), [related]);
   const latestCondition = visits.find((v) => v.data.condition)?.data.condition;
+  const labs = useMemo(() => related.filter((r) => r.entity === 'labresult').sort((a, b) => (b.data.resultDate || '').localeCompare(a.data.resultDate || '')), [related]);
+  const labsByVisit = useMemo(() => labs.reduce((m, l) => m.set(l.data.visitId, [...(m.get(l.data.visitId) || []), l]), new Map()), [labs]);
+  // Lab results that came in after the last report: offered in the new report.
+  const lastReport = related.filter((r) => r.entity === 'report').map((r) => r.data.reportDate || '').sort().pop() || '';
+  const newLabText = labs.filter((l) => (l.data.resultDate || '') >= lastReport)
+    .map((l) => `${l.data.testName}: ${l.data.result}${l.data.unit ? ` ${l.data.unit}` : ''}${l.data.referenceRange ? ` (${t('normal')} ${l.data.referenceRange})` : ''}${l.data.flag && l.data.flag !== 'normal' ? ` [${t(l.data.flag === 'critical' ? 'Critical' : 'Abnormal')}]` : ''}`).join(String.fromCharCode(10));
 
   // Opened with "View data": jump to the examinations.
   useEffect(() => {
@@ -297,7 +323,8 @@ export function PatientDetail() {
               </Empty>
             ) : (
               <ol className="px-5 pb-1.5">
-                {timeline.map(({ r }) => (r.entity === 'report' ? <ReportItem key={r.id} r={r} /> : <ExamItem key={r.id} v={r} />))}
+                {timeline.map(({ r }) => (r.entity === 'report' ? <ReportItem key={r.id} r={r} />
+                  : r.entity === 'labresult' ? <LabItem key={r.id} l={r} /> : <ExamItem key={r.id} v={r} labs={labsByVisit.get(r.id)} />))}
               </ol>
             )}
           </Panel>
@@ -344,7 +371,7 @@ export function PatientDetail() {
       )}
       {form?.kind === 'report' && (
         <RecordForm entity="report" title={t('Doctor\'s report')} fields={REPORT_FIELDS} saveLabel={t('Save report')}
-          fixed={{ patientId: patient.id, ward: patient.ward, ...(visits[0] ? { visitId: visits[0].id } : {}), defaults: { reportDate: today(), severity: latestCondition === 'stable' ? 'normal' : latestCondition || '' } }}
+          fixed={{ patientId: patient.id, ward: patient.ward, ...(visits[0] ? { visitId: visits[0].id } : {}), defaults: { reportDate: today(), severity: latestCondition === 'stable' ? 'normal' : latestCondition || '', labResults: newLabText } }}
           onClose={() => setForm(null)} />
       )}
       {form?.kind === 'visit' && (

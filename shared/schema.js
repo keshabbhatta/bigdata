@@ -121,6 +121,28 @@ export const ENTITIES = {
     },
     clinical: [],
   },
+
+  // A laboratory result, sent by the lab's system and matched to the examination by the
+  // sample number. Append-only; a corrected result is a new result.
+  labresult: {
+    label: 'Lab result',
+    appendOnly: true,
+    topic: 'clinic-visit-events',
+    staffOnly: true,
+    fields: {
+      patientId: { type: 'string', required: true, label: 'Patient' },
+      visitId: { type: 'string', label: 'Examination' },
+      sampleId: { type: 'string', required: true, label: 'Sample number' },
+      testName: { type: 'string', required: true, label: 'Test' },
+      result: { type: 'string', required: true, label: 'Result' },
+      unit: { type: 'string', label: 'Unit' },
+      referenceRange: { type: 'string', label: 'Normal range' },
+      flag: { type: 'enum', values: ['', 'normal', 'abnormal', 'critical'], label: 'Result flag' },
+      labName: { type: 'string', label: 'Laboratory' },
+      resultDate: { type: 'date', required: true, label: 'Result date' },
+    },
+    clinical: [],
+  },
 };
 
 /** The patient condition scale, most serious last (used for sorting and colours). */

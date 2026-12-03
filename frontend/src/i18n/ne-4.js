@@ -143,4 +143,40 @@ export default {
   "Patient not found. If the patient was registered offline, sync first.": "बिरामी भेटिएन। अफलाइनमा दर्ता गरिएको हो भने पहिले सिंक गर्नुहोस्।",
   "This patient is outside your area.": "यो बिरामी तपाईंको क्षेत्रबाहिर हुनुहुन्छ।",
   "The server is waking up. The first sync after a break can take up to a minute. Your work is safe on this phone.": "सर्भर ब्युँझिँदैछ। केही समयपछिको पहिलो सिंकमा एक मिनेटसम्म लाग्न सक्छ। तपाईंको काम यो फोनमा सुरक्षित छ।",
+
+  // Doctor alerts
+  "Alerts": "सूचनाहरू",
+  "Alerts ({n} new)": "सूचनाहरू ({n} नयाँ)",
+  "Mark all as read": "सबै पढिएको बनाउनुहोस्",
+  "No alerts yet. New patients referred to you, examinations to review, urgent cases and lab results appear here.": "अहिलेसम्म कुनै सूचना छैन। तपाईंलाई पठाइएका नयाँ बिरामी, समीक्षा गर्नुपर्ने जाँच, तत्काल केस र प्रयोगशालाका नतिजा यहाँ देखिन्छन्।",
+  "A patient": "एक बिरामी",
+  "a health worker": "एक स्वास्थ्यकर्मी",
+  "{name} was referred to you by {by}.": "{by} ले {name} लाई तपाईंकहाँ पठाउनुभयो।",
+  "Two examinations of {name} differ and need your review.": "{name} का दुई जाँच फरक छन् र तपाईंको समीक्षा चाहिन्छ।",
+  "{name} was recorded as {condition} by {by}.": "{by} ले {name} को अवस्था {condition} भनी रेकर्ड गर्नुभयो।",
+  "Lab result for {name}: {test}.": "{name} को प्रयोगशाला नतिजा: {test}।",
+  "Critical lab result for {name}: {test}.": "{name} को गम्भीर प्रयोगशाला नतिजा: {test}।",
+  "{n} new alerts. Open the bell to see them.": "{n} नयाँ सूचना। हेर्न घण्टी खोल्नुहोस्।",
+
+  // Lab results
+  "Lab result": "प्रयोगशालाको नतिजा",
+  "Laboratory": "प्रयोगशाला",
+  "Test": "परीक्षण",
+  "Unit": "एकाइ",
+  "Normal range": "सामान्य दायरा",
+  "normal": "सामान्य",
+  "Result flag": "नतिजाको सङ्केत",
+  "Result date": "नतिजाको मिति",
+  "Abnormal": "असामान्य",
+  "Sample": "नमुना",
+  "Result received": "नतिजा आयो",
+  "Waiting for the result": "नतिजा पर्खँदै",
+
+  // Shared phones
+  "Sign out and remove my data from this phone": "साइन आउट गरी मेरो डेटा यो फोनबाट हटाउनुहोस्",
+  "Remove your records from this phone? Changes that have not synced yet will be lost. Use this on a shared phone.": "यो फोनबाट तपाईंका अभिलेख हटाउने हो? सिंक नभएका परिवर्तन हराउनेछन्। साझा फोनमा यो प्रयोग गर्नुहोस्।",
+
+  // Lab connection server messages
+  "The laboratory connection is not set up on this server (LAB_API_KEY).": "यो सर्भरमा प्रयोगशाला जडान मिलाइएको छैन (LAB_API_KEY)।",
+  "Wrong or missing laboratory key.": "प्रयोगशालाको कुञ्जी गलत छ वा छैन।",
 };
