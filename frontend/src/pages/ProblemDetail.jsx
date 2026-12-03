@@ -11,6 +11,7 @@ import { Button, cx } from '../components/ui.jsx';
 import { Photo } from '../components/Photo.jsx';
 import { PHOTOS } from '../content/photos.js';
 import { t, LanguageSwitcher } from '../i18n/index.jsx';
+import { ThemeToggle } from '../components/ThemeToggle.jsx';
 
 // Translate plain text; leave numbers and readings ("120/80", "BP 140/90") untouched where there is no translation.
 const tr = (s) => (typeof s === 'string' ? t(s) : s);
@@ -59,7 +60,7 @@ function Figure({ children, caption, label }) {
   return (
     <figure className="my-8">
       <p className="mb-2 text-xs text-ink-soft sm:hidden">{t('Swipe sideways to see the whole picture →')}</p>
-      <div className="overflow-x-auto rounded-3xl border border-line bg-white p-3 shadow-sm sm:overflow-hidden sm:p-5">
+      <div className="overflow-x-auto rounded-3xl border border-line bg-surface p-3 shadow-sm sm:overflow-hidden sm:p-5">
         {/* On phones the picture keeps a readable size and scrolls sideways inside this box. */}
         <svg viewBox="0 0 640 340" className="h-auto w-full min-w-[600px] sm:min-w-0" role="img" aria-label={t(label)}>
           <Defs />
@@ -473,8 +474,8 @@ export function ProblemDetail() {
   const { ProblemPic, SolutionPic } = p;
 
   return (
-    <div className="min-h-full bg-white">
-      <header className="sticky top-0 z-40 bg-ink/95 shadow-lg backdrop-blur">
+    <div className="min-h-full bg-surface">
+      <header className="sticky top-0 z-40 bg-night/95 shadow-lg backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1000px] items-center gap-3 px-4 text-white md:px-8">
           <Link to="/home" className="inline-flex items-center gap-2 text-sm font-semibold text-white/85 no-underline hover:text-white">
             <ArrowLeft size={17} /> <span className="hidden sm:inline">{t('Back to home')}</span><span className="sm:hidden">{t('Back')}</span>
@@ -485,6 +486,7 @@ export function ProblemDetail() {
           </Link>
           <div className="ml-auto flex items-center gap-2">
             <LanguageSwitcher tone="dark" />
+            <ThemeToggle tone="dark" />
             <Button as={Link} to={session ? '/' : '/login'} variant="accent" size="sm" className="h-9 px-4">{session ? t('Open the app') : t('Sign in')}</Button>
           </div>
         </div>
@@ -526,7 +528,7 @@ export function ProblemDetail() {
             <ol className="relative ml-3 border-l-2 border-line">
               {p.day.map(([time, text]) => (
                 <li key={time} className="relative py-3 pl-7">
-                  <span className="absolute top-[18px] -left-[9px] size-4 rounded-full border-2 border-sky bg-white" />
+                  <span className="absolute top-[18px] -left-[9px] size-4 rounded-full border-2 border-sky bg-surface" />
                   <div className="text-sm font-semibold text-sky">{t(time)}</div>
                   <div className="text-[16px] text-ink">{t(text)}</div>
                 </li>
@@ -547,7 +549,7 @@ export function ProblemDetail() {
             <h3 className="mt-8 text-lg font-semibold">{t('What can go wrong for patients')}</h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               {p.risks.map(([title, text]) => (
-                <div key={title} className="rounded-2xl border border-[#f2c4ce] bg-lali-wash p-4">
+                <div key={title} className="rounded-2xl border border-lali/30 bg-lali-wash p-4">
                   <div className="font-semibold text-lali-deep">{t(title)}</div>
                   <p className="mt-1 text-sm text-ink-2">{t(text)}</p>
                 </div>

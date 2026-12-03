@@ -10,6 +10,7 @@ import { passwordChecks, passwordProblems, isEmailFormat } from '../../../shared
 import { NATION, isValidWard } from '../../../shared/areas.js';
 import { AreaPicker } from '../components/AreaPicker.jsx';
 import { t, tMsg, getLang, LanguageSwitcher } from '../i18n/index.jsx';
+import { ThemeToggle } from '../components/ThemeToggle.jsx';
 
 const TABS = [
   { id: 'worker', icon: Footprints, blurb: 'Register households and record visits in the field, even with no signal.' },
@@ -128,7 +129,7 @@ function GoogleSignIn({ tab, signupRef, onError, onBusy, onPending }) {
   return (
     <div>
       <button type="button" onClick={() => setNote(t('Google sign-in is not set up on this server yet. Use your email and password.'))}
-        className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-md border border-line bg-white font-semibold text-ink hover:border-ink-soft">
+        className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-md border border-line bg-surface font-semibold text-ink hover:border-ink-soft">
         <GoogleIcon /> {t('Continue with Google')}
       </button>
       {note && <p className="mt-2 text-[13px] text-ink-soft" role="status">{note}</p>}
@@ -317,7 +318,7 @@ function DemoAccounts({ tab, onPick }) {
       <div className="mt-2.5 grid grid-cols-2 gap-2">
         {DEMO[tab].map((d) => (
           <button key={d.u} type="button" onClick={() => onPick(d.u, d.p)}
-            className="cursor-pointer rounded-md border border-line bg-white px-3 py-2 text-left transition-colors hover:border-pine">
+            className="cursor-pointer rounded-md border border-line bg-surface px-3 py-2 text-left transition-colors hover:border-pine">
             <b className="block text-sm">{t(d.who)}</b>
             <span className="text-xs text-ink-soft">{t(d.role)}</span>
           </button>
@@ -449,7 +450,7 @@ export function Login() {
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <Segmented label={t('Sign in or create an account')} value={mode === 'forgot' ? 'signin' : mode} onChange={switchMode}
             options={[{ value: 'signin', label: t('I have an account') }, { value: 'signup', label: t('I am new here') }]} />
-          <LanguageSwitcher />
+          <div className="flex items-center gap-2"><LanguageSwitcher /><ThemeToggle /></div>
         </div>
         {mode === 'forgot' ? (
           <>
@@ -478,7 +479,7 @@ export function Login() {
           {TABS.map((tb) => (
             <button key={tb.id} role="tab" type="button" aria-selected={tab === tb.id} onClick={() => chooseTab(tb.id)}
               className={cx('flex cursor-pointer flex-col items-center gap-1 rounded-md px-2 py-2.5 text-[13px] font-semibold transition-colors',
-                tab === tb.id ? 'bg-white text-ink shadow-sm' : 'text-ink-soft hover:text-ink')}>
+                tab === tb.id ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft hover:text-ink')}>
               <tb.icon size={19} className={tab === tb.id ? 'text-pine' : ''} />
               {t(ROLE_TABS[tb.id].label)}
             </button>

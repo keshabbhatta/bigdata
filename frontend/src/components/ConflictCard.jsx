@@ -43,7 +43,7 @@ export function ConflictCard({ conflict, showPatient = true }) {
   };
 
   return (
-    <div className="overflow-hidden rounded-[10px] border border-[#f2c4ce] bg-white">
+    <div className="overflow-hidden rounded-[10px] border border-lali/30 bg-surface">
       <div className="flex flex-wrap items-center gap-3 bg-lali-wash px-4.5 py-3">
         <GitMerge size={18} className="text-lali-deep" />
         <span className="font-semibold text-lali-deep">

@@ -108,7 +108,7 @@ export function Slideshow({ photos, interval = 5000, className, imgClassName }) 
                 aria-current={i === index} className="group h-6 flex-1 cursor-pointer py-2.5">
                 <span className="block h-1 overflow-hidden rounded-full bg-white/35 group-hover:bg-white/55">
                   <span key={i === index ? key.current : 'x'}
-                    className={cx('block h-full rounded-full bg-white', i < index && 'w-full', i > index && 'w-0',
+                    className={cx('block h-full rounded-full bg-surface', i < index && 'w-full', i > index && 'w-0',
                       i === index && (running ? 'animate-progress' : 'w-full'))}
                     style={i === index ? { animationDuration: `${interval}ms` } : undefined} />
                 </span>

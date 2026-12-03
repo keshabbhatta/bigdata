@@ -12,7 +12,8 @@ import { AreaPicker } from '../components/AreaPicker.jsx';
 import { NATION, isValidWard } from '../../../shared/areas.js';
 import { t, num } from '../i18n/index.jsx';
 
-const C = { pine: '#0b6f93', lali: '#c22a40', marigold: '#eaa53c', sky: '#284f8a', ink: '#2d3a50', grid: '#ebe5d8', soft: '#5f6878' };
+// Grid, axis text and the neutral bar colour follow light / dark mode (CSS variables).
+const C = { pine: '#0b6f93', lali: '#c22a40', marigold: '#eaa53c', sky: '#284f8a', ink: 'var(--color-ink-2)', grid: 'var(--color-line)', soft: 'var(--color-ink-soft)' };
 const TYPE_COLORS = { ANC: C.lali, general: C.ink, immunization: C.sky, referral: C.marigold, PNC: C.pine };
 const TYPE_NAMES = { ANC: 'Antenatal', PNC: 'Postnatal', general: 'General', immunization: 'Immunization', referral: 'Referral' };
 const axis = { fontSize: 12, fill: C.soft };
@@ -54,7 +55,7 @@ export function Analytics() {
     <>
       <PageHead title={t('Analytics')} subtitle={isAdmin ? t("Health activity across villages. Heavy numbers are computed by Spark jobs from the Kafka event stream, separately from the app's own database work.") : t('Health activity across villages: patients, pregnancies, visits and follow-ups.')}>
         {!(user.wards.length === 1 && isValidWard(user.wards[0])) && (
-          <div className="w-full rounded-xl border border-line bg-white p-3 md:w-[560px]">
+          <div className="w-full rounded-xl border border-line bg-surface p-3 md:w-[560px]">
             <div className="mb-2 text-[13px] font-semibold text-ink-2">{t('Show numbers for')}</div>
             <AreaPicker value={ward} onChange={setWard} level="any" within={user.role === 'admin' ? null : user.wards} allowNation />
           </div>
@@ -63,7 +64,7 @@ export function Analytics() {
 
       {data && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          {isAdmin && <span className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-[13px]">
+          {isAdmin && <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px]">
             {data.source === 'spark' ? <Zap size={15} className="text-marigold-deep" /> : <Database size={15} className="text-sky" />}
             {data.source === 'spark'
               ? <>{t('Computed by the Spark batch job {time}', { time: relativeTime(data.computedAt) })}</>

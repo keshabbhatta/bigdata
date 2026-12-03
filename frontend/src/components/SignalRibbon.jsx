@@ -45,8 +45,8 @@ export function SignalRibbon() {
     <div role="status"
       className={cx(
         'animate-drop border-b text-sm',
-        view.tone === 'off' && 'border-[#f1d6a8] bg-marigold-wash text-marigold-deep',
-        view.tone === 'bad' && 'border-[#f2c4ce] bg-lali-wash text-lali-deep',
+        view.tone === 'off' && 'border-marigold/40 bg-marigold-wash text-marigold-deep',
+        view.tone === 'bad' && 'border-lali/30 bg-lali-wash text-lali-deep',
         view.tone === 'sync' && 'stripes animate-flow border-pine-deep text-white',
       )}>
       <div className="mx-auto flex h-11 max-w-[1280px] items-center gap-3 px-4 md:px-8">

@@ -570,4 +570,6 @@ export default {
   "Photo credits and licenses are shown where required. The people shown are not users of this app.": "आवश्यक परेका तस्बिरहरूमा श्रेय र इजाजत देखाइएको छ। तस्बिरमा देखिएका व्यक्तिहरू यो एपका प्रयोगकर्ता होइनन्।",
   "A health worker checks an older man's blood pressure with help from another health worker.": "एक स्वास्थ्यकर्मीले अर्को स्वास्थ्यकर्मीको सहयोगमा एक वृद्ध पुरुषको रक्तचाप जाँच्दै।",
   "A blood pressure check during a community health visit.": "समुदायमा स्वास्थ्य भ्रमणका क्रममा रक्तचाप जाँच।",
+  "Switch to dark mode": "अँध्यारो मोडमा बदल्नुहोस्",
+  "Switch to light mode": "उज्यालो मोडमा बदल्नुहोस्",
 };

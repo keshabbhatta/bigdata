@@ -47,7 +47,7 @@ export function MaternalHealth() {
         ) : (
           <Table head={[t('Mother'), t('Gestation'), { label: t('Expected delivery'), hideSm: true }, t('Risk'), { label: t('Blood pressure'), hideSm: true }, { label: t('Hb'), hideSm: true }, t('Next visit')]}>
             {shown.map((p) => (
-              <tr key={p.id} className="cursor-pointer hover:[&_td]:bg-[#f6f8fa]" onClick={() => navigate(`/patients/${p.patient.id}`)}>
+              <tr key={p.id} className="cursor-pointer hover:[&_td]:bg-line-soft/60" onClick={() => navigate(`/patients/${p.patient.id}`)}>
                 <td>
                   <div className="font-semibold">{p.patient.data.name}</div>
                   <div className="text-[13px] text-ink-soft">{p.patient.data.village}{p.openConflicts ? `, ${t('conflicting readings')}` : ''}</div>

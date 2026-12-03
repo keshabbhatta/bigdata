@@ -106,7 +106,7 @@ function ManageUser({ account: u, me, onClose, onSaved }) {
 function Tile({ icon: Icon, name, state, children, action }) {
   const tone = { up: 'text-pine', down: 'text-lali', off: 'text-ink-soft' }[state.tone];
   return (
-    <div className="flex flex-col gap-2 rounded-[10px] border border-line bg-white px-4.5 py-4">
+    <div className="flex flex-col gap-2 rounded-[10px] border border-line bg-surface px-4.5 py-4">
       <div className="flex items-center gap-2 font-semibold"><Icon size={17} /> {name}</div>
       <div className={cx('flex items-center gap-1.5 text-[13px] font-semibold', tone)}>
         <span className="size-2 rounded-full bg-current" /> {state.text}

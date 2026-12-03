@@ -16,9 +16,11 @@ import './index.css';
 import App from './App.jsx';
 import { I18nProvider } from './i18n/index.jsx';
 import { registerServiceWorker } from './offline/serviceWorker.js';
+import { watchSystemTheme } from './theme.js';
 import { requestPersistentStorage } from './offline/indexedDB.js';
 
 registerServiceWorker();
+watchSystemTheme();
 requestPersistentStorage();
 
 ReactDOM.createRoot(document.getElementById('root')).render(

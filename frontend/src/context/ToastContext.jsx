@@ -24,7 +24,7 @@ export function ToastProvider({ children }) {
         {toasts.map(({ id, message, tone }) => {
           const { bar, Icon } = TONES[tone] || TONES.ok;
           return (
-            <div key={id} className={cx('flex animate-rise items-center gap-2.5 rounded-[10px] border-l-4 bg-ink px-4 py-3 text-sm text-white shadow-2xl', bar)}>
+            <div key={id} className={cx('flex animate-rise items-center gap-2.5 rounded-[10px] border-l-4 bg-night px-4 py-3 text-sm text-white shadow-2xl', bar)}>
               <Icon size={18} className="flex-none" /> {message}
             </div>
           );

@@ -33,7 +33,7 @@ export function ChooseWard() {
 
   return (
     <div className="mx-auto max-w-[560px] py-6 md:py-12">
-      <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_20px_50px_-35px_rgba(23,50,90,.5)] md:p-8">
+      <div className="rounded-3xl border border-line bg-surface p-6 shadow-[0_20px_50px_-35px_rgba(23,50,90,.5)] md:p-8">
         <span className="grid size-14 place-items-center rounded-2xl bg-pine text-white"><MapPin size={26} /></span>
         <h1 className="mt-5 font-display text-[26px] font-semibold leading-tight text-ink">
           {t('Welcome, {name}! One last step', { name: (user?.name || '').split(' ')[0] || user?.username })}

@@ -14,6 +14,7 @@ import { SignalRibbon } from './SignalRibbon.jsx';
 import { cx } from './ui.jsx';
 import { scopesLabel, relativeTime, nameParts } from '../utils/format.js';
 import { t, LanguageSwitcher } from '../i18n/index.jsx';
+import { ThemeToggle } from './ThemeToggle.jsx';
 
 const BARS = { real: 4, '3g': 3, '2g': 2, flaky: 1, offline: 0 };
 
@@ -54,7 +55,7 @@ function ConflictBell() {
   return (
     <NavLink to="/conflicts" aria-label={t('Conflicting readings: {n}', { n: openConflicts })}
       className={({ isActive }) => cx('relative grid size-9 place-items-center rounded-full border transition-colors',
-        isActive ? 'border-white bg-white text-ink' : 'border-white/15 bg-white/10 text-white hover:bg-white/20')}>
+        isActive ? 'border-white bg-surface text-ink' : 'border-white/15 bg-white/10 text-white hover:bg-white/20')}>
       <GitMerge size={17} />
       {openConflicts > 0 && (
         <span className="absolute -top-1 -right-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-lali px-1 text-[10px] font-bold text-white ring-2 ring-ink">
@@ -88,7 +89,7 @@ function UserMenu() {
         <ChevronDown size={15} className={cx('transition-transform duration-200', open && 'rotate-180')} />
       </button>
       {open && (
-        <div role="menu" className="absolute top-12 right-0 z-50 w-64 origin-top-right animate-pop overflow-hidden rounded-2xl border border-line bg-white text-ink shadow-2xl">
+        <div role="menu" className="absolute top-12 right-0 z-50 w-64 origin-top-right animate-pop overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl">
           <div className="bg-brand px-4 py-3.5 text-white">
             <div className="font-semibold">{user.name}</div>
             <div className="text-[13px] text-white/75">{t(ROLE_NAMES[user.role])}, {scopesLabel(user.wards)}</div>
@@ -191,6 +192,7 @@ export function Layout() {
             <NavLinks items={items} />
             <div className="ml-auto flex items-center gap-2">
               <LanguageSwitcher tone="dark" />
+            <ThemeToggle tone="dark" />
               <SyncChip />
               {!patient && <ConflictBell />}
               <UserMenu />

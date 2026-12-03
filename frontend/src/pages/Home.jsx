@@ -12,6 +12,7 @@ import { Button, cx } from '../components/ui.jsx';
 import { Slideshow } from '../components/Photo.jsx';
 import { HERO_SLIDES } from '../content/photos.js';
 import { t, num, LanguageSwitcher } from '../i18n/index.jsx';
+import { ThemeToggle } from '../components/ThemeToggle.jsx';
 
 const PROBLEMS = [
   { slug: 'signal', icon: WifiOff, title: 'The signal comes and goes' },
@@ -40,7 +41,7 @@ function SyncStatusChip() {
   }, []);
   const states = [
     { icon: NoSignal, text: t('Offline. 3 visits saved on this phone'), tone: 'bg-marigold text-ink' },
-    { icon: CloudUpload, text: t('Signal found. Syncing 3 changes…'), tone: 'bg-white text-pine-deep' },
+    { icon: CloudUpload, text: t('Signal found. Syncing 3 changes…'), tone: 'bg-surface text-pine-deep' },
     { icon: CheckCircle2, text: t('All changes synced'), tone: 'bg-pine text-white' },
   ];
   const s = states[step];
@@ -115,13 +116,14 @@ export function Home() {
   const roleLink = (tab) => (session ? '/' : `/login?tab=${tab}`);
 
   return (
-    <div className="min-h-full bg-white">
+    <div className="min-h-full bg-surface">
       {/* ---------- top bar: logo, language, sign in ---------- */}
-      <header className="sticky top-0 z-40 border-b border-line-soft bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-line-soft bg-surface/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1160px] items-center gap-3 px-4 md:px-8">
           <Brand onClick={toTop} />
           <div className="ml-auto flex items-center gap-2">
             <LanguageSwitcher />
+            <ThemeToggle />
             {!session && (
               <span className="hidden sm:inline-flex">
                 <Button as={Link} to="/login?mode=signup" variant="ghost" size="sm" className="h-10 rounded-xl px-4">{t('Create account')}</Button>
@@ -177,7 +179,7 @@ export function Home() {
           <div className="mt-7 grid gap-4 md:grid-cols-3">
             {ROLES.map((r) => (
               <Link key={r.tab} to={roleLink(r.tab)}
-                className="scroll-in group flex items-start gap-4 rounded-2xl border border-line bg-white p-5 text-ink no-underline transition active:scale-[.98] hover:-translate-y-1 hover:border-pine/40 hover:shadow-[0_14px_30px_-20px_rgba(11,111,147,.55)] md:flex-col md:p-6">
+                className="scroll-in group flex items-start gap-4 rounded-2xl border border-line bg-surface p-5 text-ink no-underline transition active:scale-[.98] hover:-translate-y-1 hover:border-pine/40 hover:shadow-[0_14px_30px_-20px_rgba(11,111,147,.55)] md:flex-col md:p-6">
                 <span className={`hop-on-hover grid size-14 flex-none place-items-center rounded-2xl ${r.tone}`}><r.icon size={26} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-display text-[18px] font-semibold">{t(r.title)}</span>
@@ -193,7 +195,7 @@ export function Home() {
       </section>
 
       {/* ---------- how it works, in three steps ---------- */}
-      <section className="sheet page-in z-[2] -mt-12 bg-white pt-12 pb-16 md:pt-16 md:pb-20">
+      <section className="sheet page-in z-[2] -mt-12 bg-surface pt-12 pb-16 md:pt-16 md:pb-20">
         <div className="mx-auto max-w-[1160px] px-4 md:px-8">
           <h2 className="scroll-in font-display text-[26px] font-semibold tracking-tight text-ink md:text-[32px]">{t('How Sewika works')}</h2>
           <div className="relative mt-8">
@@ -227,7 +229,7 @@ export function Home() {
 
       {/* ---------- last call to action ---------- */}
       {!session && (
-        <section className="relative z-[2] mx-auto max-w-[1160px] bg-white px-4 pb-24 md:px-8 md:pb-32">
+        <section className="relative z-[2] mx-auto max-w-[1160px] bg-surface px-4 pb-24 md:px-8 md:pb-32">
           <div className="scroll-in flex flex-col items-start gap-5 rounded-3xl bg-brand px-6 py-9 text-white md:flex-row md:items-center md:justify-between md:px-10">
             <div className="flex items-start gap-4">
               <span aria-hidden className="relative mt-1 grid size-12 flex-none place-items-center rounded-full bg-white/10 text-marigold">

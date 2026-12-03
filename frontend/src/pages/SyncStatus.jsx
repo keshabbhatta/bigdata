@@ -51,7 +51,7 @@ export function SyncStatus() {
 
       <div className={cx(
         'relative mb-5 grid items-center gap-3 overflow-hidden rounded-2xl px-7 py-6.5 text-white md:grid-cols-[auto_1fr_auto] md:gap-6',
-        tone === 'synced' && 'bg-pine', tone === 'offline' && 'bg-marigold-deep', tone === 'error' && 'bg-lali-deep',
+        tone === 'synced' && 'bg-pine', tone === 'offline' && 'bg-marigold-strong', tone === 'error' && 'bg-lali-strong',
         tone === 'syncing' && 'stripes animate-flow',
       )}>
         <div className="font-condensed text-[64px] leading-[.9] font-semibold">{s.pending}</div>

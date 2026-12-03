@@ -33,10 +33,10 @@ export function useCountUp(value, duration = 900, enabled = true) {
 }
 
 const BTN = {
-  primary: 'bg-pine text-white border-transparent shadow-sm shadow-pine/20 hover:bg-pine-deep hover:shadow-md hover:shadow-pine/25',
-  ghost: 'bg-white border-line text-ink hover:border-ink-soft hover:shadow-sm',
-  danger: 'bg-lali text-white border-transparent hover:bg-lali-deep',
-  light: 'bg-white text-ink border-transparent hover:bg-paper',
+  primary: 'bg-pine text-white border-transparent shadow-sm shadow-pine/20 hover:bg-pine-strong hover:shadow-md hover:shadow-pine/25',
+  ghost: 'bg-surface border-line text-ink hover:border-ink-soft hover:shadow-sm',
+  danger: 'bg-lali text-white border-transparent hover:bg-lali-strong',
+  light: 'bg-surface text-ink border-transparent hover:bg-paper',
   glass: 'bg-white/10 text-white border-white/15 backdrop-blur hover:bg-white/20',
   accent: 'bg-marigold text-ink border-transparent shadow-sm shadow-marigold/30 hover:brightness-105 hover:shadow-md',
 };
@@ -57,7 +57,7 @@ export function Button({ variant = 'primary', size, className, as: As = 'button'
 /** White panel. Fades up when it appears; pass `i` to stagger several panels. */
 export function Panel({ className, children, i = 0 }) {
   return (
-    <section className={cx('reveal min-w-0 rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(18,32,58,.04)]', className)} style={{ '--i': i }}>
+    <section className={cx('reveal min-w-0 rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(18,32,58,.04)]', className)} style={{ '--i': i }}>
       {children}
     </section>
   );
@@ -102,7 +102,7 @@ export function PageHead({ title, subtitle, children }) {
   );
 }
 
-const inputBase = 'w-full rounded-lg border border-line bg-white px-3 outline-none transition-shadow focus:border-pine focus:ring-3 focus:ring-pine/15';
+const inputBase = 'w-full rounded-lg border border-line bg-surface px-3 outline-none transition-shadow focus:border-pine focus:ring-3 focus:ring-pine/15';
 
 export function Field({ label, note, clinical, className, children }) {
   return (
@@ -131,7 +131,7 @@ export function Segmented({ options, value, onChange, label }) {
   }, [value, options.length]);
   return (
     <div role="group" aria-label={label} className="relative inline-flex flex-wrap gap-0.5 rounded-lg bg-line-soft p-[3px]">
-      {pill && <span aria-hidden className="absolute rounded-md bg-white shadow-sm transition-all duration-300 ease-out" style={pill} />}
+      {pill && <span aria-hidden className="absolute rounded-md bg-surface shadow-sm transition-all duration-300 ease-out" style={pill} />}
       {options.map((o) => (
         <button
           key={o.value}
@@ -211,7 +211,7 @@ function Figure({ f, i }) {
 /** One bar of key numbers separated by dividers; numbers count up. */
 export function Figures({ items, className }) {
   return (
-    <div className={cx('mb-5 grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-white shadow-[0_12px_32px_-18px_rgba(18,32,58,.35)] lg:grid-cols-4', className)}>
+    <div className={cx('mb-5 grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_12px_32px_-18px_rgba(18,32,58,.35)] lg:grid-cols-4', className)}>
       {items.map((f, i) => <Figure key={f.label} f={f} i={i} />)}
     </div>
   );
@@ -226,18 +226,18 @@ export function Drawer({ title, onClose, children, footer }) {
   }, [onClose]);
   return (
     <>
-      <div className="fixed inset-0 z-50 bg-ink/45 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="fixed inset-0 z-50 bg-night/45 backdrop-blur-[2px]" onClick={onClose} />
       <div role="dialog" aria-modal="true" aria-label={title}
-        className="fixed inset-y-0 right-0 z-[51] flex w-full max-w-[560px] animate-slide-in flex-col bg-white shadow-2xl">
+        className="fixed inset-y-0 right-0 z-[51] flex w-full max-w-[560px] animate-slide-in flex-col bg-surface shadow-2xl">
         <div className="flex items-center gap-3 border-b border-line px-5 py-4">
           <h2 className="font-condensed text-xl font-semibold">{title}</h2>
           <button type="button" onClick={onClose} aria-label={t('Close')}
-            className="ml-auto grid size-9 cursor-pointer place-items-center rounded-lg border border-line bg-white transition-colors hover:border-ink-soft">
+            className="ml-auto grid size-9 cursor-pointer place-items-center rounded-lg border border-line bg-surface transition-colors hover:border-ink-soft">
             <X size={18} />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2.5 border-t border-line bg-[#f7f9fb] px-5 py-3.5">{footer}</div>}
+        {footer && <div className="flex justify-end gap-2.5 border-t border-line bg-line-soft/60 px-5 py-3.5">{footer}</div>}
       </div>
     </>
   );
@@ -250,7 +250,7 @@ export function Table({ head, children }) {
         <thead>
           <tr>
             {head.map((h) => (
-              <th key={h.label || h} className={cx('border-b border-line bg-[#f7f9fb] px-4 py-2.5 text-left text-[13px] font-semibold text-ink-soft', h.hideSm && 'hidden md:table-cell')}>
+              <th key={h.label || h} className={cx('border-b border-line bg-line-soft/60 px-4 py-2.5 text-left text-[13px] font-semibold text-ink-soft', h.hideSm && 'hidden md:table-cell')}>
                 {h.label || h}
               </th>
             ))}
@@ -270,8 +270,8 @@ export function WeeksBar({ weeks }) {
       <b className="min-w-[34px] font-condensed text-[15px]">{weeks === null || weeks === undefined ? '–' : t('{n}w', { n: weeks })}</b>
       <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-line-soft">
         <span className="grow-x absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-pine to-mint" style={{ width: `${pct}%` }} />
-        <span className="absolute inset-y-0 left-[32.5%] w-0.5 bg-white" />
-        <span className="absolute inset-y-0 left-[67.5%] w-0.5 bg-white" />
+        <span className="absolute inset-y-0 left-[32.5%] w-0.5 bg-surface" />
+        <span className="absolute inset-y-0 left-[67.5%] w-0.5 bg-surface" />
       </div>
     </div>
   );

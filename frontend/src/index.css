@@ -27,6 +27,13 @@
   --color-lali-wash: #fbe8ea;
   --color-sky: #284f8a;
   --color-sky-wash: #e6ecf6;
+  /* Card and panel background (white in light mode, dark slate in dark mode). */
+  --color-surface: #ffffff;
+  /* Backgrounds behind white text: they stay dark in both modes. */
+  --color-night: #1c2638;
+  --color-pine-strong: #08546f;
+  --color-lali-strong: #95192d;
+  --color-marigold-strong: #8f5a0b;
 
   --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Devanagari', system-ui, -apple-system, 'Segoe UI', 'Nirmala UI', sans-serif;
   --font-display: 'Poppins', 'IBM Plex Sans Devanagari', system-ui, 'Nirmala UI', sans-serif;
@@ -76,6 +83,34 @@
   @keyframes twinkle { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.9; } }
 }
 
+/* ------------------------------------------------------------------ dark mode
+   The same names, darker values. Turned on by the sun/moon button (html.dark),
+   or by the phone's own dark setting the first time (see public/theme-init.js). */
+html.dark {
+  color-scheme: dark;
+  --color-ink: #e7ecf3;
+  --color-ink-2: #c9d2de;
+  --color-ink-soft: #97a3b4;
+  --color-line: #2c3747;
+  --color-line-soft: #222c3a;
+  --color-paper: #0e151f;
+  --color-surface: #162030;
+  --color-night: #0a1018;
+  --color-pine: #2f9fc7;
+  --color-pine-deep: #8fd6ef;
+  --color-pine-wash: #10303d;
+  --color-mint: #7ccbe6;
+  --color-marigold: #eaa53c;
+  --color-marigold-deep: #f5c46f;
+  --color-marigold-wash: #33270f;
+  --color-lali: #ec6177;
+  --color-lali-deep: #ff9fb0;
+  --color-lali-wash: #3b1920;
+  --color-sky: #5b8fdb;
+  --color-sky-wash: #172540;
+}
+html.dark ::selection { color: #0e151f; }
+
 @layer base {
   html, body, #root { height: 100%; }
   body {
@@ -103,6 +138,7 @@
 /* Brand colour of the navigation bar and dark bands: the deep blue of the sari border. */
 @utility bg-brand {
   background-color: #17325a;
+  html.dark & { background-color: #10233f; }
 }
 
 /* The moving diagonal stripes shown while data is syncing. */

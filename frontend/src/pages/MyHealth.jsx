@@ -123,7 +123,7 @@ export function MyHealth() {
             {data.visits.length === 0 ? <Empty title={t('No visits yet')} /> : (
               <ol className="px-5 pb-1.5">
                 {data.visits.map((v) => (
-                  <li key={v.id} className="relative ml-1.5 border-l-2 border-line-soft py-3.5 pl-6.5 before:absolute before:top-[18px] before:-left-[7px] before:size-3 before:rounded-full before:border-2 before:border-pine before:bg-white">
+                  <li key={v.id} className="relative ml-1.5 border-l-2 border-line-soft py-3.5 pl-6.5 before:absolute before:top-[18px] before:-left-[7px] before:size-3 before:rounded-full before:border-2 before:border-pine before:bg-surface">
                     <div className="text-[13px] text-ink-soft">{formatDate(v.data.date)}</div>
                     <div className="font-semibold">{v.data.type === 'ANC' ? t('Pregnancy check-up') : v.data.type === 'immunization' ? t('Vaccination') : t('Health visit')}</div>
                     <div className="text-sm text-ink-2">
@@ -137,7 +137,7 @@ export function MyHealth() {
         </div>
 
         <div className="flex flex-col gap-5">
-          <Panel className="border-[#f2c4ce]">
+          <Panel className="border-lali/30">
             <div className="flex items-center gap-2.5 rounded-t-[10px] bg-lali-wash px-5 py-3.5 font-semibold text-lali-deep">
               <AlertTriangle size={18} /> {t('Go to the health post at once if you have')}
             </div>

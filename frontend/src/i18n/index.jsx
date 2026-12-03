@@ -92,14 +92,14 @@ export function LanguageSwitcher({ tone = 'light', className }) {
   return (
     <div role="group" aria-label="Language / भाषा"
       className={cx('inline-flex flex-none items-center rounded-full p-0.5 text-[13px] font-semibold',
-        dark ? 'border border-white/15 bg-white/10' : 'border border-line bg-white', className)}>
+        dark ? 'border border-white/15 bg-white/10' : 'border border-line bg-surface', className)}>
       {LANGUAGES.map((l) => {
         const on = lang === l.code;
         return (
           <button key={l.code} type="button" lang={l.code} aria-pressed={on} onClick={() => setLang(l.code)}
             title={l.code === 'ne' ? 'नेपालीमा हेर्नुहोस्' : 'View in English'}
             className={cx('h-8 cursor-pointer rounded-full px-2.5 transition-colors',
-              on ? (dark ? 'bg-white text-ink' : 'bg-ink text-white') : (dark ? 'text-white/75 hover:text-white' : 'text-ink-soft hover:text-ink'))}>
+              on ? (dark ? 'bg-surface text-ink' : 'bg-night text-white') : (dark ? 'text-white/75 hover:text-white' : 'text-ink-soft hover:text-ink'))}>
             <span className="sm:hidden">{l.short}</span>
             <span className="hidden sm:inline">{l.label}</span>
           </button>

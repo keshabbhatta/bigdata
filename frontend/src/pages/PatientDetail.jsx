@@ -205,7 +205,7 @@ export function PatientDetail() {
               <ol className="px-5 pb-1.5">
                 {visits.map((v) => (
                   <li key={v.id} className={cx(
-                    'relative ml-1.5 border-l-2 border-line-soft py-3.5 pl-6.5 before:absolute before:top-[18px] before:-left-[7px] before:size-3 before:rounded-full before:border-2 before:bg-white',
+                    'relative ml-1.5 border-l-2 border-line-soft py-3.5 pl-6.5 before:absolute before:top-[18px] before:-left-[7px] before:size-3 before:rounded-full before:border-2 before:bg-surface',
                     v.data.type === 'ANC' ? 'before:border-lali' : v.data.type === 'immunization' ? 'before:border-sky' : v.data.type === 'referral' ? 'before:border-marigold' : 'before:border-pine',
                   )}>
                     <div className="text-[13px] text-ink-soft">{formatDate(v.data.date)}{v.pendingCount ? `, ${t('not synced yet')}` : ''}</div>
