@@ -47,6 +47,8 @@ const CONTENT = [
   ['pages/VisitHistory.jsx', 'const TYPE_LABEL = {', '};'],
   ['pages/Analytics.jsx', 'const TYPE_NAMES = {', '};'],
   ['pages/Admin.jsx', 'const AUDIT = {', '};'],
+  ['components/NepalReference.jsx', 'const LABELS = {', 'const ORDER ='],
+  ['components/NepalReference.jsx', 'const TYPES = {', 'const SOURCE_HF'],
   ['pages/PatientDetail.jsx', "const SEX = {", 'function Vital'],
   ['pages/PatientDetail.jsx', "{[['Phone', d.phone]", '.map(([k, v])'],
   ['pages/Patients.jsx', 'const SEX = {', '};'],

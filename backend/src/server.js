@@ -11,6 +11,7 @@ import { api } from './routes/index.js';
 import { registry, httpMetrics } from './middleware/metrics.js';
 import { migrate } from './database/migrate.js';
 import { seedDemoData, seedUsers } from './database/seed.js';
+import { loadReferenceData } from './database/referenceData.js';
 import { closePools, withAdvisoryLock } from './database/pool.js';
 import { initStorage } from './services/storageService.js';
 import { connectKafka, disconnectKafka } from './kafka/producer.js';
@@ -132,7 +133,11 @@ async function start() {
     }
   }
   // Two API instances start at the same time in Docker; only one may seed.
-  await withAdvisoryLock(424243, () => (config.seedDemoData ? seedDemoData() : seedUsers()));
+  await withAdvisoryLock(424243, async () => {
+    await (config.seedDemoData ? seedDemoData() : seedUsers());
+    // Real public data (health facilities of Nepal, WHO indicators), loaded once.
+    await loadReferenceData().catch((e) => console.warn('[reference] not loaded:', e.message));
+  });
   await initStorage();
   await refreshDbHealth();
   if (config.kafka.brokers.length) connectKafka();

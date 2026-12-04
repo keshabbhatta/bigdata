@@ -38,6 +38,21 @@ Sewika's demo data is synthetic: real patient records are confidential, and no o
 - [UNDP Nepal SDG baseline reports by province](https://www.undp.org/sites/g/files/zskgke326/files/migration/np/UNDP-NP-SDG-Baseline--Report-Province-2.pdf)
 - [Global Health Data Exchange, NDHS 2022 record](https://ghdx.healthdata.org/node/528571)
 
+## Real data already inside Sewika
+
+- **All 8,957 public health facilities of Nepal**: health posts, sub health posts, primary health centres and hospitals, with district and coordinates. The source is the Department of Health Services and Survey Department list, published by WHO Nepal on HDX in the public domain.
+  - Analytics shows the facilities of the user's district, such as the 83 in Sindhupalchok.
+  - "Sample sent to" and "Referred to" in the forms suggest real facility names from the patient's district.
+- **WHO figures for Nepal**:
+  - 50,396 community health workers (2024)
+  - 80.5% of pregnant women with 4 or more antenatal visits (2022)
+  - 80% of births with skilled attendance (2022)
+  - 35.2% of women with anaemia (2023)
+  - neonatal mortality of 15.3 per 1,000 (2024), and more
+
+  These appear on the Analytics page with their year and source.
+- Files and licences: `backend/src/database/reference/SOURCES.md`.
+
 ## How Sewika's demo data relates to these sources
 
 The demo has one doctor, two FCHVs and two patients. Their readings follow the same national guidelines that NDHS and the DoHS reports measure:

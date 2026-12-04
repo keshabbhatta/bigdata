@@ -1,0 +1,112 @@
+[
+ {
+  "key": "chw_count",
+  "code": "HWF_0024",
+  "name": "Community health workers (FCHVs and others)",
+  "unit": "people",
+  "year": 2024,
+  "value": 50396.0,
+  "display": "50 396",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/community-health-workers-%28number%29",
+  "source": "World Health Organization, Global Health Observatory"
+ },
+ {
+  "key": "anc4",
+  "code": "WHS4_154",
+  "name": "Pregnant women with at least 4 antenatal visits",
+  "unit": "%",
+  "year": 2022,
+  "value": 80.5,
+  "display": "80.5",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/antenatal-care-coverage-at-least-four-visits",
+  "source": "World Health Organization, Global Health Observatory"
+ },
+ {
+  "key": "sba",
+  "code": "MDG_0000000025",
+  "name": "Births attended by skilled health personnel",
+  "unit": "%",
+  "year": 2022,
+  "value": 80.1,
+  "display": "80",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/births-attended-by-skilled-health-personnel-%28-%29",
+  "source": "World Health Organization, Global Health Observatory"
+ },
+ {
+  "key": "anaemia_women",
+  "code": "NUTRITION_ANAEMIA_REPRODUCTIVEAGE_PREV",
+  "name": "Women aged 15-49 with anaemia",
+  "unit": "%",
+  "year": 2023,
+  "value": 35.2,
+  "display": "35.2",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/prevalence-of-anaemia-in-women-of-reproductive-age-%28-%29",
+  "source": "World Health Organization, Global Health Observatory"
+ },
+ {
+  "key": "nmr",
+  "code": "WHOSIS_000003",
+  "name": "Newborn deaths in the first 28 days, per 1,000 live births",
+  "unit": "per 1,000",
+  "year": 2024,
+  "value": 15.269571539,
+  "display": "15.3",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/neonatal-mortality-rate-%28per-1000-live-births%29",
+  "source": "World Health Organization, Global Health Observatory"
+ },
+ {
+  "key": "stillbirth",
+  "code": "WHOSIS_000014",
+  "name": "Stillbirths per 1,000 total births",
+  "unit": "per 1,000",
+  "year": 2023,
+  "value": 13.503029048,
+  "display": "13.5",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/stillbirth-rate-%28per-1000-total-births%29",
+  "source": "World Health Organization, Global Health Observatory"
+ },
+ {
+  "key": "nurse_density",
+  "code": "HWF_0006",
+  "name": "Nurses and midwives per 10,000 people",
+  "unit": "per 10,000",
+  "year": 2024,
+  "value": 41.62,
+  "display": "41.62",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/nursing-and-midwifery-personnel-%28per-10-000-population%29",
+  "source": "World Health Organization, Global Health Observatory"
+ },
+ {
+  "key": "midwives",
+  "code": "HWF_0009",
+  "name": "Midwifery personnel",
+  "unit": "people",
+  "year": 2024,
+  "value": 37639.0,
+  "display": "37 639",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/midwifery-personnel-%28number%29",
+  "source": "World Health Organization, Global Health Observatory"
+ },
+ {
+  "key": "uhc_rmnch",
+  "code": "UHC_SCI_RMNCH",
+  "name": "Coverage of reproductive, maternal, newborn and child health services (index)",
+  "unit": "of 100",
+  "year": 2023,
+  "value": 62.0,
+  "display": "62",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/uhc-sci-components-reproductive-maternal-newborn-and-child-health",
+  "source": "World Health Organization, Global Health Observatory"
+ },
+ {
+  "key": "anaemia_children",
+  "code": "NUTRITION_ANAEMIA_CHILDREN_PREV",
+  "name": "Children aged 6-59 months with anaemia",
+  "unit": "%",
+  "year": 2019,
+  "value": 44.6,
+  "display": "44.6",
+  "url": "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/anaemia-in-non-pregnant-women-number-%28in-thousands%29",
+  "source": "World Health Organization, Global Health Observatory"
+ }
+]

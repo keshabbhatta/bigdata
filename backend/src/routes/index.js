@@ -11,6 +11,7 @@ import * as admin from '../controllers/adminController.js';
 import * as attachments from '../controllers/attachmentController.js';
 import { listConflicts, resolveConflict } from '../services/conflictService.js';
 import { getAnalytics } from '../services/analyticsService.js';
+import * as reference from '../database/referenceData.js';
 import { config } from '../config.js';
 import { dbState } from '../database/pool.js';
 import { coordinationStatus } from '../coordination/coordinator.js';
@@ -60,6 +61,9 @@ api.get('/conflicts', staffOrWorker, h(async (req, res) => res.json({ conflicts:
 api.post('/conflicts/:id/resolve', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await resolveConflict(req.user, req.params.id, req.body || {}, req.ip))));
 
 api.get('/analytics', staffOrWorker, h(async (req, res) => res.json(await getAnalytics(req.user, req.query.ward))));
+// Real public reference data: WHO indicators for Nepal, and Nepal's health facilities by district.
+api.get('/reference/indicators', staffOrWorker, h(async (_req, res) => res.json({ indicators: await reference.indicators() })));
+api.get('/reference/facilities', staffOrWorker, h(async (req, res) => res.json(await reference.facilities({ districtId: req.query.district, q: req.query.q || '' }))));
 
 api.post('/attachments', staffOrWorker, express.json({ limit: '8mb' }), h(attachments.upload));
 api.get('/attachments/:id', staffOrWorker, h(attachments.download));

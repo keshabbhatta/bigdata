@@ -6,6 +6,7 @@
 // Readings follow Nepal's national guidelines: ANC contacts around weeks 12, 16, 20-24, 28, 32
 // and 36 (8-contact WHO model); anaemia in pregnancy = haemoglobin below 11 g/dL; TD vaccine,
 // iron + folic acid, calcium and albendazole as in the Safe Motherhood programme.
+// Facility names are real (Department of Health Services list in database/reference).
 import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'node:url';
 import { query } from './pool.js';
@@ -90,7 +91,7 @@ export async function seedDemoData({ force = false } = {}) {
   const sabina = await emit(sita, 'patient', {
     name: 'Sabina Tamang', age: 24, sex: 'female', phone: '', village: 'Simle', household: 'H-12',
     bloodGroup: 'B+', allergies: '', chronicConditions: '', smsConsent: 'no',
-    notes: 'Second pregnancy. First child (3 years) born at Melamchi Hospital.',
+    notes: 'Second pregnancy. First child (3 years) born at Melamchi Primary health centre.',
     assignedDoctorId: String(doctor.id), assignedDoctorName: doctor.name,
   }, wk(10));
   await emit(sita, 'visit', {
@@ -117,12 +118,12 @@ export async function seedDemoData({ force = false } = {}) {
     patientId: sabina, pregnancyId: preg, type: 'ANC', date: day(wk(24)), bpSystolic: 112, bpDiastolic: 72,
     heartRate: 88, weightKg: 52, condition: 'attention', symptoms: 'Tired, short of breath on the hill path',
     findings: 'Looks pale. Blood sent to check haemoglobin.',
-    sampleCollected: 'yes', sampleType: 'Blood', sampleId: 'MH-2411', sampleSentTo: 'Melamchi Hospital laboratory',
+    sampleCollected: 'yes', sampleType: 'Blood', sampleId: 'MH-2411', sampleSentTo: 'Melamchi Primary health centre laboratory',
     followUpDate: day(wk(28)),
   }, wk(24));
   await emit(doctor, 'labresult', {
     patientId: sabina, visitId: anc24, sampleId: 'MH-2411', testName: 'Haemoglobin', result: '10.2', unit: 'g/dL',
-    referenceRange: '11.0-14.0', flag: 'abnormal', labName: 'Melamchi Hospital laboratory', resultDate: day(wk(24, 2)),
+    referenceRange: '11.0-14.0', flag: 'abnormal', labName: 'Melamchi Primary health centre laboratory', resultDate: day(wk(24, 2)),
   }, wk(24, 2));
   await emit(doctor, 'report', {
     patientId: sabina, visitId: anc24, reportDate: day(wk(24, 3)), labResults: 'Haemoglobin 10.2 g/dL (normal 11.0-14.0)',
@@ -144,7 +145,7 @@ export async function seedDemoData({ force = false } = {}) {
     patientId: bishnu, type: 'registration', date: day(reg), bpSystolic: 152, bpDiastolic: 96, heartRate: 84,
     temperatureC: 36.6, spo2: 97, weightKg: 64, condition: 'attention',
     symptoms: 'Headache in the mornings for two weeks; ran out of blood pressure tablets a month ago',
-    findings: 'BP high on two readings, 5 minutes apart. Referred to the doctor.', followUpDate: day(addDays(reg, 14)),
+    findings: 'BP high on two readings, 5 minutes apart. Referred to the doctor.', referredTo: 'Choutara Hospital', followUpDate: day(addDays(reg, 14)),
   }, reg);
   await emit(doctor, 'report', {
     patientId: bishnu, visitId: first, reportDate: day(addDays(reg, 1)),

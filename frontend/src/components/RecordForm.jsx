@@ -7,6 +7,9 @@ import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Button, Drawer, Field, Input, Select, Textarea, cx } from './ui.jsx';
 import { wardFullName } from '../utils/format.js';
+import { useFacilities, facilityName } from './NepalReference.jsx';
+
+const FACILITY_FIELDS = new Set(['sampleSentTo', 'referredTo']);
 import { AreaPicker } from './AreaPicker.jsx';
 import { t, tMsg } from '../i18n/index.jsx';
 import { isValidWard, inScope, upgradeWard } from '../../../shared/areas.js';
@@ -61,6 +64,7 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
   const singleWard = scopes.length === 1 && isValidWard(scopes[0]) ? scopes[0] : '';
   const [ward, setWard] = useState(record?.ward || fixed.ward || singleWard);
   const choosesWard = !record && !fixed.ward && !singleWard;
+  const facilities = useFacilities(record?.ward || fixed.ward || ward);
   // Optional second record saved together with this one (e.g. the examination done at registration).
   const [subValues, setSubValues] = useState(() => (subform ? toForm(subform.entity, subform.fields, subform.defaults) : {}));
   const [errors, setErrors] = useState([]);
@@ -141,7 +145,7 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
       } else if (spec.type === 'date') {
         control = <Input {...common} type="date" />;
       } else {
-        control = <Input {...common} type={f === 'phone' ? 'tel' : 'text'} list={f === 'village' ? 'villages' : undefined} autoComplete="off" />;
+        control = <Input {...common} type={f === 'phone' ? 'tel' : 'text'} list={f === 'village' ? 'villages' : FACILITY_FIELDS.has(f) ? 'facilities' : undefined} autoComplete="off" />;
       }
       return (
         <Field key={`${ent}-${f}`} label={`${t(spec.label)}${spec.required ? ' *' : ''}`} clinical={isClinical(ent, f)} className={cx(full && 'sm:col-span-2')}>
@@ -187,6 +191,8 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
           </fieldset>
         )}
         <datalist id="villages">{villages.map((v) => <option key={v} value={v} />)}</datalist>
+        {/* Real health facilities of the patient's district (Department of Health Services list). */}
+        <datalist id="facilities">{facilities.map((f) => <option key={`${f.type}-${f.vdc}`} value={facilityName(f)} />)}</datalist>
         {extra && <div className="sm:col-span-2">{typeof extra === 'function' ? extra(values, ward) : extra}</div>}
       </form>
     </Drawer>

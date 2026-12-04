@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { Badge, Empty, Figures, PageHead, Panel, PanelHead, Select, Table } from '../components/ui.jsx';
 import { formatDateTime, formatTime, relativeTime, wardName } from '../utils/format.js';
 import { AreaPicker } from '../components/AreaPicker.jsx';
+import { NepalReference } from '../components/NepalReference.jsx';
 import { NATION, isValidWard } from '../../../shared/areas.js';
 import { t, num } from '../i18n/index.jsx';
 
@@ -74,6 +75,8 @@ export function Analytics() {
         </div>
       )}
       {error && <p className="mb-4 text-sm text-lali-deep">{error}</p>}
+
+      <NepalReference area={ward || user.wards[0]} />
 
       {!data ? (
         <Panel><Empty title={t('Analytics need a connection')}>{t('Connect once to load the numbers. They are then kept on this phone for offline viewing.')}</Empty></Panel>

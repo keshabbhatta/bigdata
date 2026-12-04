@@ -69,6 +69,8 @@ export const api = {
   login: (username, password) => request('/auth/login', { body: { username, password, deviceId }, auth: false }),
   googleLogin: (credential, signup, tab) => request('/auth/google', { body: { credential, signup, tab }, auth: false }),
   chooseWard: (ward) => request('/auth/me/ward', { body: { ward } }),
+  referenceIndicators: () => request('/reference/indicators'),
+  referenceFacilities: (district, q = '') => request(`/reference/facilities?district=${encodeURIComponent(district || '')}&q=${encodeURIComponent(q)}`),
   doctors: (ward) => request(`/doctors${ward ? `?ward=${encodeURIComponent(ward)}` : ''}`, { timeout: 12000 }),
   alerts: () => request('/alerts', { timeout: 15000 }),
   readAlerts: (body) => request('/alerts/read', { body }),
