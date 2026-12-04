@@ -481,7 +481,7 @@ export function ProblemDetail() {
             <ArrowLeft size={17} /> <span className="hidden sm:inline">{t('Back to home')}</span><span className="sm:hidden">{t('Back')}</span>
           </Link>
           <Link to="/home" className="ml-1 flex items-center gap-2 text-white no-underline hover:opacity-90" aria-label={t('Sewika home page')}>
-            <img src="/favicon.svg" alt="" className="size-8 rounded-[9px]" />
+            <img src="/images/sewikalogo-cropped.png" alt="" className="h-8 w-10 object-contain" />
             <span className="hidden font-display text-lg font-semibold sm:inline">Sewika</span>
           </Link>
           <div className="ml-auto flex items-center gap-2">

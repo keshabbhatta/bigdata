@@ -187,8 +187,8 @@ export function Layout() {
       <header className="sticky top-0 z-40">
         <div className="bg-brand text-white shadow-[0_10px_30px_-14px_rgba(18,32,58,.7)]">
           <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-4 md:px-8">
-            <Link to="/home" aria-label={t('Sewika home page')} title={t('Sewika home page')} className="mr-2 flex cursor-pointer items-center gap-2.5 rounded-xl text-white no-underline transition-opacity hover:opacity-90 lg:mr-6">
-              <img src="/favicon.svg" alt="" className="size-9 rounded-xl ring-1 ring-white/20" />
+            <Link to="/home" aria-label={t('Sewika home page')} title={t('Sewika home page')} className="mr-2 flex items-center gap-2.5 rounded-xl text-white no-underline transition-opacity hover:opacity-90 lg:mr-6">
+              <img src="/images/sewikalogo-cropped.png" alt="" className="h-9 w-12 object-contain" />
               <span className="hidden leading-tight sm:block">
                 <strong className="block font-condensed text-[15px] font-semibold tracking-wide whitespace-nowrap sm:text-lg">Sewika</strong>
                 <span className="hidden text-[11px] text-white/60 sm:block">{t('Community health records')}</span>

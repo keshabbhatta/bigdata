@@ -427,7 +427,7 @@ export function Login() {
       {/* Left panel stays on screen while the form scrolls; headline and photo sit in its middle. */}
       <div className="relative flex flex-col bg-brand px-6 py-7 text-white md:sticky md:top-0 md:h-screen md:overflow-hidden md:px-12 md:py-10">
         <Link to="/home" className="relative z-10 flex items-center gap-2.5 self-start text-white no-underline">
-          <img src="/favicon.svg" alt="" className="size-[34px]" />
+          <img src="/images/sewikalogo-cropped.png" alt="" className="h-[34px] w-12 object-contain" />
           <strong className="font-display text-[19px] font-semibold">Sewika</strong>
           <span className="ml-2 rounded-full border border-white/25 px-2.5 py-0.5 text-xs text-white/75 transition-colors hover:bg-white/10">{t('About the project')}</span>
         </Link>

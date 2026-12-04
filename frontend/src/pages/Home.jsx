@@ -94,7 +94,7 @@ function TypingTagline({ text }) {
 function Brand({ onClick, small }) {
   return (
     <Link to="/home" onClick={onClick} aria-label={t('Sewika home page')} className="flex items-center gap-2.5 text-ink no-underline">
-      <img src="/favicon.svg" alt="" className={small ? 'size-8 rounded-[9px]' : 'size-10 rounded-[11px]'} />
+      <img src="/images/sewikalogo-cropped.png" alt="" className={small ? 'h-8 w-10 object-contain' : 'h-10 w-12 object-contain'} />
       <span className="leading-none">
         <strong className="block font-display text-[19px] font-semibold tracking-tight">Sewika</strong>
         <span className="mt-1 block text-[12px] leading-none text-pine">सेविका</span>
@@ -141,7 +141,7 @@ export function Home() {
     <div className="min-h-full bg-surface">
       {/* ---------- top bar: logo, language, sign in ---------- */}
       <header className="sticky top-0 z-40 border-b border-line-soft bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1160px] items-center gap-3 px-4 md:px-8">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 md:px-8 xl:px-12">
           <Brand onClick={toTop} />
           <div className="ml-auto flex items-center gap-2">
             <LanguageSwitcher />
@@ -159,12 +159,12 @@ export function Home() {
       </header>
 
       {/* ---------- first screen: promise, two buttons, photos ---------- */}
-      <section className="page-out mx-auto grid max-w-[1160px] items-center gap-10 px-4 pt-8 pb-20 md:px-8 md:pt-14 md:pb-28 lg:grid-cols-[1fr_1.02fr] lg:gap-14">
+      <section className="page-out mx-auto grid max-w-[1440px] items-center gap-10 px-4 pt-8 pb-20 md:px-8 md:pt-14 md:pb-28 lg:grid-cols-[1fr_1.02fr] lg:gap-14 xl:gap-20 xl:px-12">
         <div>
           <p className="rise-seq text-[14px] font-semibold text-pine-deep" style={{ '--d': 0 }}>
             <TypingTagline text={t("For Nepal's female community health volunteers")} />
           </p>
-          <h1 style={{ '--d': 1 }} className="rise-seq mt-4 max-w-[16ch] font-display text-[36px] leading-[1.12] font-bold tracking-tight text-ink md:text-[52px]">
+          <h1 style={{ '--d': 1 }} className="rise-seq mt-4 max-w-[20ch] font-display text-[36px] leading-[1.12] font-bold tracking-tight text-ink md:text-[52px]">
             {t('Health records that work without a signal')}
           </h1>
           <span aria-hidden className="draw-line mt-4 block h-1.5 w-16 rounded-full bg-marigold" />
@@ -195,7 +195,7 @@ export function Home() {
 
       {/* ---------- who are you? ---------- */}
       <section className="sheet page-in z-[1] -mt-12 bg-paper pt-12 pb-24 md:pt-16 md:pb-32">
-        <div className="mx-auto max-w-[1160px] px-4 md:px-8">
+        <div className="mx-auto max-w-[1440px] px-4 md:px-8 xl:px-12">
           <h2 className="scroll-in font-display text-[26px] font-semibold tracking-tight text-ink md:text-[32px]">{t('Who are you?')}</h2>
           <p className="scroll-in mt-2 text-[17px] text-ink-soft">{t('Choose one to sign in to the right place.')}</p>
           <div className="mt-7 grid gap-4 md:grid-cols-3">
@@ -218,7 +218,7 @@ export function Home() {
 
       {/* ---------- how it works, in three steps ---------- */}
       <section className="sheet page-in z-[2] -mt-12 bg-surface pt-12 pb-16 md:pt-16 md:pb-20">
-        <div className="mx-auto max-w-[1160px] px-4 md:px-8">
+        <div className="mx-auto max-w-[1440px] px-4 md:px-8 xl:px-12">
           <h2 className="scroll-in font-display text-[26px] font-semibold tracking-tight text-ink md:text-[32px]">{t('How Sewika works')}</h2>
           <div className="relative mt-8">
             {/* dotted path from step 1 to step 3, with a record travelling along it */}
@@ -251,7 +251,7 @@ export function Home() {
 
       {/* ---------- last call to action ---------- */}
       {!session && (
-        <section className="relative z-[2] mx-auto max-w-[1160px] bg-surface px-4 pb-24 md:px-8 md:pb-32">
+        <section className="relative z-[2] mx-auto max-w-[1440px] bg-surface px-4 pb-24 md:px-8 md:pb-32 xl:px-12">
           <div className="scroll-in flex flex-col items-start gap-5 rounded-3xl bg-brand px-6 py-9 text-white md:flex-row md:items-center md:justify-between md:px-10">
             <div className="flex items-start gap-4">
               <span aria-hidden className="relative mt-1 grid size-12 flex-none place-items-center rounded-full bg-white/10 text-marigold">
@@ -273,7 +273,7 @@ export function Home() {
 
       {/* ---------- footer ---------- */}
       <footer className="sheet page-in z-[3] -mt-12 bg-paper text-[15px]">
-        <div className="mx-auto grid max-w-[1160px] gap-9 px-4 py-11 sm:grid-cols-2 md:px-8 lg:grid-cols-[1.5fr_1fr_1fr]">
+        <div className="mx-auto grid max-w-[1440px] gap-9 px-4 py-11 sm:grid-cols-2 md:px-8 lg:grid-cols-[1.5fr_1fr_1fr] xl:px-12">
           <div>
             <Brand onClick={toTop} small />
             <p className="mt-4 max-w-[36ch] text-ink-soft">{t('Health records that work without a signal, for the volunteers who look after mothers in Nepal’s villages.')}</p>
@@ -295,7 +295,7 @@ export function Home() {
           </nav>
         </div>
         <div className="border-t border-line-soft">
-          <div className="mx-auto flex max-w-[1160px] flex-col gap-2 px-4 py-5 text-[13px] text-ink-soft md:flex-row md:justify-between md:px-8">
+          <div className="mx-auto flex max-w-[1440px] flex-col gap-2 px-4 py-5 text-[13px] text-ink-soft md:flex-row md:justify-between md:px-8 xl:px-12">
             <span>© {num('2026')} Sewika. {t('Final-semester Big Data project.')} {t('Demo data is synthetic. Not for clinical use.')}</span>
             <span>{t('Photo credits and licenses are shown where required. The people shown are not users of this app.')}</span>
           </div>
