@@ -269,11 +269,14 @@ export function eddFromLmp(lmp) {
   return d.toISOString().slice(0, 10);
 }
 
+// WHO: anaemia in pregnancy is haemoglobin below 11 g/dL (mild 10-10.9, moderate 7-9.9, severe < 7).
+export const ANAEMIA_HB = 11;
+
 // Simple rule-based danger flags (shown as "needs attention" in the app).
 export function riskFlags(p = {}) {
   const flags = [];
   if (p.bpSystolic >= 140 || p.bpDiastolic >= 90) flags.push('High blood pressure');
-  if (p.hemoglobin && p.hemoglobin < 10) flags.push('Low hemoglobin');
+  if (p.hemoglobin && p.hemoglobin < ANAEMIA_HB) flags.push('Low hemoglobin');
   if (p.dangerSigns && p.dangerSigns.trim()) flags.push('Danger signs reported');
   if (p.riskLevel === 'high') flags.push('Marked high risk');
   return flags;

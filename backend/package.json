@@ -13,6 +13,7 @@
     "dev": "node --watch src/server.js",
     "migrate": "node src/database/migrate.js",
     "seed": "node src/database/seed.js --force",
+    "reset-demo": "node src/database/reset-demo.js",
     "test": "node --test tests/sync.test.js"
   },
   "dependencies": {

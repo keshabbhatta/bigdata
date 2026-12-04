@@ -152,17 +152,15 @@ and an incognito/private one (each has its own local database, like two phones).
 
 ## 5. Demo accounts
 
-All data is synthetic (no real people).
+The demo is deliberately small and realistic: one doctor, two FCHVs in the same ward and two patients with a believable history (Sabina Tamang, 24, 26 weeks pregnant with mild anaemia; Bishnu Prasad Shrestha, 58, high blood pressure). The people are not real; the readings follow Nepal's national ANC guidelines. Run `npm run reset-demo` in `backend/` to replace old demo data with this set.
 
 | Tab | Username | Password | Role |
 |---|---|---|---|
 | Health worker | `sita` | `fchv123` | Volunteer, Ward 1 |
 | Health worker | `gita` | `fchv123` | Volunteer, Ward 1 (use with Sita for conflicts) |
-| Health worker | `maya` | `fchv123` | Volunteer, Ward 2 (cannot see Ward 1) |
-| Health worker | `kamala` | `fchv123` | Volunteer, Ward 3 |
 | Doctor | `supervisor` | `super123` | Doctor / supervisor, all wards, resolves conflicts |
 | Doctor | `admin` | `admin123` | Administrator: users, failover, backups, sync mode |
-| Patient | `mother` | `patient123` | Read-only access to her own record |
+| Patient | `mother` | `patient123` | Sabina Tamang: read-only access to her own record |
 
 Change `JWT_SECRET` and these passwords before any real use.
 

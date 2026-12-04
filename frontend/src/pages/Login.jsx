@@ -28,13 +28,12 @@ const DEMO = {
   worker: [
     { u: 'sita', p: 'fchv123', who: 'Sita Tamang', role: 'Ward 1, Indrawati RM' },
     { u: 'gita', p: 'fchv123', who: 'Gita Gurung', role: 'Ward 1, Indrawati RM' },
-    { u: 'maya', p: 'fchv123', who: 'Maya Rai', role: 'Ward 2, Indrawati RM' },
   ],
   doctor: [
     { u: 'supervisor', p: 'super123', who: 'Dr. Anita Sharma', role: 'All of Nepal' },
     { u: 'admin', p: 'admin123', who: 'System Admin', role: 'Administrator' },
   ],
-  patient: [{ u: 'mother', p: 'patient123', who: 'Demo mother', role: 'Ward 1, pregnant' }],
+  patient: [{ u: 'mother', p: 'patient123', who: 'Sabina Tamang', role: 'Ward 1, 26 weeks pregnant' }],
 };
 
 function GoogleIcon() {

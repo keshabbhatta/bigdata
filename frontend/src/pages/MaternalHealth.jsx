@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePregnancies } from '../hooks/useRecords.js';
-import { gestationalWeeks, riskFlags } from '../../../shared/schema.js';
+import { gestationalWeeks, riskFlags, ANAEMIA_HB } from '../../../shared/schema.js';
 import { Badge, Empty, Figures, PageHead, Panel, Segmented, Table, WeeksBar, cx } from '../components/ui.jsx';
 import { daysFromToday, formatDate } from '../utils/format.js';
 import { t } from '../i18n/index.jsx';
@@ -58,7 +58,7 @@ export function MaternalHealth() {
                 <td className={cx('hidden md:table-cell', (p.data.bpSystolic >= 140 || p.data.bpDiastolic >= 90) && 'font-semibold text-lali')}>
                   {p.data.bpSystolic ? `${p.data.bpSystolic}/${p.data.bpDiastolic}` : '–'}
                 </td>
-                <td className={cx('hidden md:table-cell', p.data.hemoglobin < 10 && 'font-semibold text-lali')}>{p.data.hemoglobin ?? '–'}</td>
+                <td className={cx('hidden md:table-cell', p.data.hemoglobin < ANAEMIA_HB && 'font-semibold text-lali')}>{p.data.hemoglobin ?? '–'}</td>
                 <td>
                   <span className={cx(p.due !== null && p.due < 0 && 'font-semibold text-lali')}>{formatDate(p.data.nextVisitDate)}</span>
                 </td>

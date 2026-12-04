@@ -14,7 +14,7 @@ import { MessagePanel } from '../components/MessagePanel.jsx';
 import { useAuth, isStaff } from '../context/AuthContext.jsx';
 import { ConflictCard } from '../components/ConflictCard.jsx';
 import { Avatar, Badge, Button, Empty, Panel, PanelHead, WeeksBar, cx } from '../components/ui.jsx';
-import { gestationalWeeks, riskFlags } from '../../../shared/schema.js';
+import { gestationalWeeks, riskFlags, ANAEMIA_HB } from '../../../shared/schema.js';
 import { formatDate, formatDateTime, today, wardName, bytes } from '../utils/format.js';
 import { t, tMsg } from '../i18n/index.jsx';
 
@@ -105,7 +105,7 @@ const READINGS = [
   ['temperatureC', (d) => d.temperatureC && `${d.temperatureC} °C`, (d) => d.temperatureC >= 38],
   ['spo2', (d) => d.spo2 && `SpO₂ ${d.spo2}%`, (d) => d.spo2 < 94],
   ['weightKg', (d) => d.weightKg && `${d.weightKg} kg`, () => false],
-  ['hemoglobin', (d) => d.hemoglobin && `${t('Hb')} ${d.hemoglobin}`, (d) => d.hemoglobin < 10],
+  ['hemoglobin', (d) => d.hemoglobin && `${t('Hb')} ${d.hemoglobin}`, (d) => d.hemoglobin < ANAEMIA_HB],
 ];
 
 function ExamItem({ v, labs }) {
@@ -302,7 +302,7 @@ export function PatientDetail() {
                 <div className="mt-4 grid grid-cols-2 rounded-md border border-line-soft sm:grid-cols-4">
                   <Vital label={t('Systolic')} value={activePreg.data.bpSystolic} unit="mmHg" bad={activePreg.data.bpSystolic >= 140} />
                   <Vital label={t('Diastolic')} value={activePreg.data.bpDiastolic} unit="mmHg" bad={activePreg.data.bpDiastolic >= 90} />
-                  <Vital label={t('Hemoglobin')} value={activePreg.data.hemoglobin} unit="g/dL" bad={activePreg.data.hemoglobin < 10} />
+                  <Vital label={t('Hemoglobin')} value={activePreg.data.hemoglobin} unit="g/dL" bad={activePreg.data.hemoglobin < ANAEMIA_HB} />
                   <Vital label={t('Weight')} value={activePreg.data.weightKg} unit="kg" />
                 </div>
                 {flags.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{flags.map((f) => <Badge key={f} tone="lali">{t(f)}</Badge>)}</div>}

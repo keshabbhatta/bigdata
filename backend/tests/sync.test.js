@@ -64,7 +64,11 @@ const state = {};
 test('workers can sign in', async () => {
   state.sita = await login('sita', 'fchv123');
   state.gita = await login('gita', 'fchv123');
-  state.maya = await login('maya', 'fchv123');
+  // A health worker in another ward (ward 2), created for this test.
+  const email = `ward2-${Date.now()}@gmail.com`;
+  const reg = await call('/auth/register', { body: { fullName: 'Ward Two Worker', email, password: 'Ward2#Test2026', tab: 'worker', ward: DEMO_WARDS[1] } });
+  assert.ok(reg.token, `sign-up failed: ${reg.error}`);
+  state.maya = reg.token;
   state.sup = await login('supervisor', 'super123');
   const bad = await call('/auth/login', { body: { username: 'sita', password: 'wrong' } });
   assert.equal(bad.status, 401);

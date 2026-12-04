@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarClock, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { db } from '../offline/indexedDB.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { gestationalWeeks } from '../../../shared/schema.js';
+import { gestationalWeeks, ANAEMIA_HB } from '../../../shared/schema.js';
 import { Badge, Empty, Panel, PanelHead, cx } from '../components/ui.jsx';
 import { daysFromToday, formatDate } from '../utils/format.js';
 import { t, num } from '../i18n/index.jsx';
@@ -137,11 +137,11 @@ export function MyHealth() {
               <PanelHead title={t('Your latest readings')} hint={t('Recorded by your health volunteer')} />
               <div className="grid grid-cols-2 sm:grid-cols-4">
                 <Reading label={t('Blood pressure')} value={preg.data.bpSystolic ? `${preg.data.bpSystolic}/${preg.data.bpDiastolic}` : null} unit="mmHg" status={preg.data.bpSystolic ? (bpHigh ? 'high' : 'ok') : null} />
-                <Reading label={t('Hemoglobin')} value={preg.data.hemoglobin} unit="g/dL" status={preg.data.hemoglobin ? (preg.data.hemoglobin < 10 ? 'high' : 'ok') : null} />
+                <Reading label={t('Hemoglobin')} value={preg.data.hemoglobin} unit="g/dL" status={preg.data.hemoglobin ? (preg.data.hemoglobin < ANAEMIA_HB ? 'high' : 'ok') : null} />
                 <Reading label={t('Weight')} value={preg.data.weightKg} unit="kg" />
                 <Reading label={t('Pregnancy number')} value={preg.data.gravida} unit="" />
               </div>
-              {(bpHigh || preg.data.hemoglobin < 10) && (
+              {(bpHigh || preg.data.hemoglobin < ANAEMIA_HB) && (
                 <p className="border-t border-line-soft px-5 py-3.5 text-sm text-ink-2">
                   {t('One of your readings needs another check. Please show this to your health volunteer and keep your next appointment.')}
                 </p>

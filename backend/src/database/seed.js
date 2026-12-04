@@ -1,5 +1,11 @@
-// Demo users + SYNTHETIC patient data (no real people). Data is inserted through
-// the real sync pipeline, so it also lands in the outbox -> Kafka -> Spark.
+// A SMALL, realistic demo: one doctor, two FCHVs in the same ward, an administrator and
+// two patients with a believable history (no real people; names are common Nepali names).
+// Everything is inserted through the real sync pipeline, recorded by the person who would
+// really have done it, so timelines, alerts and analytics look like real use.
+//
+// Readings follow Nepal's national guidelines: ANC contacts around weeks 12, 16, 20-24, 28, 32
+// and 36 (8-contact WHO model); anaemia in pregnancy = haemoglobin below 11 g/dL; TD vaccine,
+// iron + folic acid, calcium and albendazole as in the Safe Motherhood programme.
 import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'node:url';
 import { query } from './pool.js';
@@ -8,29 +14,15 @@ import { HybridLogicalClock } from '../../../shared/hlc.js';
 import { eddFromLmp } from '../../../shared/schema.js';
 import { DEMO_WARDS, NATION } from '../../../shared/areas.js';
 
-// Demo area: wards 1-3 of Indrawati Rural Municipality, Sindhupalchok, Bagmati Province.
-const [W1, W2, W3] = DEMO_WARDS;
+// Demo area: ward 1 of Indrawati Rural Municipality, Sindhupalchok, Bagmati Province.
+const [W1] = DEMO_WARDS;
 
 export const DEMO_USERS = [
   { username: 'admin', password: 'admin123', fullName: 'System Admin', role: 'admin', wards: [NATION] },
   { username: 'supervisor', password: 'super123', fullName: 'Dr. Anita Sharma', role: 'supervisor', wards: [NATION] },
   { username: 'sita', password: 'fchv123', fullName: 'Sita Tamang', role: 'worker', wards: [W1] },
   { username: 'gita', password: 'fchv123', fullName: 'Gita Gurung', role: 'worker', wards: [W1] },
-  { username: 'maya', password: 'fchv123', fullName: 'Maya Rai', role: 'worker', wards: [W2] },
-  { username: 'kamala', password: 'fchv123', fullName: 'Kamala Thapa', role: 'worker', wards: [W3] },
 ];
-
-const VILLAGES = { [W1]: ['Simle', 'Dhuseni'], [W2]: ['Chisapani', 'Kalimati'], [W3]: ['Bhanjyang', 'Thulogaun'] };
-const FEMALE = ['Sabina', 'Anjali', 'Kamala', 'Laxmi', 'Sarita', 'Puja', 'Asmita', 'Rekha', 'Bimala', 'Sunita', 'Radha',
-  'Parbati', 'Durga', 'Kabita', 'Manisha', 'Srijana', 'Nirmala', 'Sushila', 'Januka', 'Mina', 'Rita', 'Samjhana'];
-const MALE = ['Ram', 'Hari', 'Bikash', 'Suman', 'Rajesh', 'Dipak', 'Krishna', 'Prakash', 'Nabin', 'Bishnu'];
-const FAMILY = ['Tamang', 'Gurung', 'Thapa', 'Magar', 'Rai', 'Shrestha', 'Karki', 'Bhattarai', 'Adhikari', 'Khadka', 'Lama', 'Sunar', 'Basnet', 'Pandey'];
-
-// Small deterministic random generator so every fresh install gets the same data.
-function rng(seed) {
-  let s = seed >>> 0;
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };
-}
 
 const day = (d) => d.toISOString().slice(0, 10);
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -46,7 +38,7 @@ export async function seedUsers() {
   }
 }
 
-// Demo patient account: linked to the first active high-risk pregnancy in Ward 1.
+// Demo patient account ("mother" / patient123), linked to the pregnant demo patient.
 export async function seedPatientUser() {
   const exists = await query("SELECT 1 FROM users WHERE username = 'mother'");
   if (exists.rowCount) return;
@@ -54,12 +46,12 @@ export async function seedPatientUser() {
     `SELECT pt.id, pt.data->>'name' AS name FROM records pr
      JOIN records pt ON pt.id::text = pr.data->>'patientId'
      WHERE pr.entity = 'pregnancy' AND pr.ward = $1 AND pr.data->>'status' = 'active' AND NOT pr.deleted
-     ORDER BY (pr.data->>'riskLevel' = 'high') DESC, pr.created_at LIMIT 1`, [W1],
+     ORDER BY pr.created_at LIMIT 1`, [W1],
   );
   if (!rows[0]) return;
   await query(
-    `INSERT INTO users (username, password_hash, full_name, role, wards, patient_id)
-     VALUES ('mother', $1, $2, 'patient', $4, $3) ON CONFLICT (username) DO NOTHING`,
+    `INSERT INTO users (username, password_hash, full_name, role, wards, patient_id, approved)
+     VALUES ('mother', $1, $2, 'patient', $4, $3, TRUE) ON CONFLICT (username) DO NOTHING`,
     [await bcrypt.hash('patient123', 10), rows[0].name, rows[0].id, [W1]],
   );
 }
@@ -69,86 +61,104 @@ export async function seedDemoData({ force = false } = {}) {
   const existing = (await query('SELECT count(*)::int AS n FROM records')).rows[0].n;
   if (existing > 0 && !force) { await seedPatientUser(); return { skipped: true }; }
 
-  const admin = (await query("SELECT id, username, full_name AS name, role, wards FROM users WHERE username = 'admin'")).rows[0];
-  const rand = rng(20261120);
-  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
-  const int = (a, b) => a + Math.floor(rand() * (b - a + 1));
+  const who = async (username) => (await query('SELECT id, username, full_name AS name, role, wards FROM users WHERE username = $1', [username])).rows[0];
+  const sita = await who('sita');
+  const gita = await who('gita');
+  const doctor = await who('supervisor');
   const today = new Date();
   let counter = 0;
   let clockNow = Date.now();
   const clock = new HybridLogicalClock('seed-device', { now: () => clockNow });
   let count = 0;
 
-  const emit = async (entity, ward, changes, at) => {
+  const emit = async (user, entity, changes, at) => {
     clockNow = at.getTime();
     counter += 1;
     const recordId = crypto.randomUUID();
     const r = await processEvent({
-      eventId: crypto.randomUUID(), recordId, entity, ward, op: 'CREATE', changes,
-      seenVV: {}, dot: { d: 'seed-device', c: counter }, hlc: clock.now(), schemaVersion: 2, createdAt: at.toISOString(),
-    }, admin, 'seed-device');
+      eventId: crypto.randomUUID(), recordId, entity, ward: W1, op: 'CREATE', changes,
+      seenVV: {}, dot: { d: `seed-${user.username}`, c: counter }, hlc: clock.now(), schemaVersion: 2, createdAt: at.toISOString(),
+    }, user, `seed-${user.username}`);
     if (r.status === 'rejected') throw new Error(`Seed event rejected: ${r.reason}`);
     count += 1;
     return recordId;
   };
 
-  let pregnancyCount = 0;
-  for (const ward of Object.keys(VILLAGES)) {
-    for (let i = 0; i < 30; i += 1) {
-      const female = rand() < 0.72;
-      const registered = addDays(today, -int(5, 180));
-      const age = female ? int(17, 44) : int(20, 70);
-      const village = pick(VILLAGES[ward]);
-      const patientId = await emit('patient', ward, {
-        name: `${female ? pick(FEMALE) : pick(MALE)} ${pick(FAMILY)}`,
-        age, sex: female ? 'female' : 'male',
-        phone: rand() < 0.7 ? `98${int(10000000, 99999999)}` : '',
-        village, household: `H-${int(1, 140)}`,
-        bloodGroup: pick(['', 'A+', 'B+', 'O+', 'AB+', 'O-']),
-        allergies: rand() < 0.1 ? 'Penicillin' : '',
-        chronicConditions: rand() < 0.08 ? 'Hypertension' : '',
-        notes: '',
-      }, registered);
+  // ---- Patient 1: Sabina Tamang, 24, second pregnancy, now 26 weeks, mild anaemia ----
+  const lmp = addDays(today, -26 * 7);
+  const wk = (w, extra = 0) => addDays(lmp, w * 7 + extra);
+  const sabina = await emit(sita, 'patient', {
+    name: 'Sabina Tamang', age: 24, sex: 'female', phone: '', village: 'Simle', household: 'H-12',
+    bloodGroup: 'B+', allergies: '', chronicConditions: '', smsConsent: 'no',
+    notes: 'Second pregnancy. First child (3 years) born at Melamchi Hospital.',
+    assignedDoctorId: String(doctor.id), assignedDoctorName: doctor.name,
+  }, wk(10));
+  await emit(sita, 'visit', {
+    patientId: sabina, type: 'registration', date: day(wk(10)), bpSystolic: 108, bpDiastolic: 70, heartRate: 82,
+    temperatureC: 36.7, weightKg: 48, hemoglobin: 10.8, condition: 'stable',
+    symptoms: 'Nausea in the mornings', findings: 'Pregnancy registered. Iron and folic acid started.',
+    followUpDate: day(wk(16)),
+  }, wk(10));
+  const preg = await emit(sita, 'pregnancy', {
+    patientId: sabina, lmp: day(lmp), edd: eddFromLmp(day(lmp)), gravida: 2, parity: 1, riskLevel: 'moderate',
+    bpSystolic: 112, bpDiastolic: 72, hemoglobin: 10.2, weightKg: 52, dangerSigns: '', status: 'active',
+    nextVisitDate: day(wk(28)),
+  }, wk(10, 1));
+  await emit(sita, 'visit', {
+    patientId: sabina, pregnancyId: preg, type: 'ANC', date: day(wk(16)), bpSystolic: 110, bpDiastolic: 70,
+    weightKg: 49, condition: 'stable', findings: 'TD vaccine (1st dose) given. Taking iron daily.', followUpDate: day(wk(20)),
+  }, wk(16));
+  await emit(sita, 'visit', {
+    patientId: sabina, pregnancyId: preg, type: 'ANC', date: day(wk(20)), bpSystolic: 112, bpDiastolic: 74,
+    weightKg: 50, condition: 'stable', findings: 'TD vaccine (2nd dose) and albendazole given. Calcium started.',
+    followUpDate: day(wk(24)),
+  }, wk(20));
+  const anc24 = await emit(sita, 'visit', {
+    patientId: sabina, pregnancyId: preg, type: 'ANC', date: day(wk(24)), bpSystolic: 112, bpDiastolic: 72,
+    heartRate: 88, weightKg: 52, condition: 'attention', symptoms: 'Tired, short of breath on the hill path',
+    findings: 'Looks pale. Blood sent to check haemoglobin.',
+    sampleCollected: 'yes', sampleType: 'Blood', sampleId: 'MH-2411', sampleSentTo: 'Melamchi Hospital laboratory',
+    followUpDate: day(wk(28)),
+  }, wk(24));
+  await emit(doctor, 'labresult', {
+    patientId: sabina, visitId: anc24, sampleId: 'MH-2411', testName: 'Haemoglobin', result: '10.2', unit: 'g/dL',
+    referenceRange: '11.0-14.0', flag: 'abnormal', labName: 'Melamchi Hospital laboratory', resultDate: day(wk(24, 2)),
+  }, wk(24, 2));
+  await emit(doctor, 'report', {
+    patientId: sabina, visitId: anc24, reportDate: day(wk(24, 3)), labResults: 'Haemoglobin 10.2 g/dL (normal 11.0-14.0)',
+    summary: 'Mild anaemia in the second trimester. Blood pressure and weight gain are normal.',
+    diagnosis: 'Mild anaemia in pregnancy', medicines: 'Iron 60 mg + folic acid 400 mcg, one tablet daily. Calcium 500 mg twice daily.',
+    instructions: 'Take iron with lemon water, not with tea. Eat green leafy vegetables, beans and eggs. Come at once if there is bleeding, severe headache or swelling of the face.',
+    followUpDate: day(wk(28)), severity: 'attention',
+  }, wk(24, 3));
 
-      // General / immunization visits
-      for (let v = 0; v < int(1, 3); v += 1) {
-        const vd = addDays(today, -int(0, 60));
-        await emit('visit', ward, {
-          patientId, type: pick(['general', 'general', 'immunization']), date: day(vd),
-          temperatureC: Number((36 + rand() * 2.2).toFixed(1)), findings: pick(['Fever and cough', 'Routine check', 'Vaccination given', 'Diarrhoea, ORS given', 'Headache']),
-          followUpDate: rand() < 0.4 ? day(addDays(vd, 7)) : '',
-        }, vd);
-      }
+  // ---- Patient 2: Bishnu Prasad Shrestha, 58, high blood pressure, ran out of tablets ----
+  const reg = addDays(today, -21);
+  const bishnu = await emit(gita, 'patient', {
+    name: 'Bishnu Prasad Shrestha', age: 58, sex: 'male', phone: '', village: 'Dhuseni', household: 'H-47',
+    bloodGroup: 'O+', allergies: '', chronicConditions: 'High blood pressure (since 2021)', smsConsent: 'no',
+    notes: 'Farmer. Smokes about 5 bidis a day.',
+    assignedDoctorId: String(doctor.id), assignedDoctorName: doctor.name,
+  }, reg);
+  const first = await emit(gita, 'visit', {
+    patientId: bishnu, type: 'registration', date: day(reg), bpSystolic: 152, bpDiastolic: 96, heartRate: 84,
+    temperatureC: 36.6, spo2: 97, weightKg: 64, condition: 'attention',
+    symptoms: 'Headache in the mornings for two weeks; ran out of blood pressure tablets a month ago',
+    findings: 'BP high on two readings, 5 minutes apart. Referred to the doctor.', followUpDate: day(addDays(reg, 14)),
+  }, reg);
+  await emit(doctor, 'report', {
+    patientId: bishnu, visitId: first, reportDate: day(addDays(reg, 1)),
+    summary: 'Known high blood pressure, not controlled after stopping treatment.',
+    diagnosis: 'Hypertension, stage 2 (uncontrolled)', medicines: 'Amlodipine 5 mg once daily in the morning.',
+    instructions: 'Do not stop the tablets when you feel well. Less salt, stop smoking. FCHV to recheck BP in 2 weeks.',
+    followUpDate: day(addDays(reg, 14)), severity: 'attention',
+  }, addDays(reg, 1));
+  await emit(gita, 'visit', {
+    patientId: bishnu, type: 'general', date: day(addDays(reg, 14)), bpSystolic: 136, bpDiastolic: 86, heartRate: 78,
+    condition: 'stable', findings: 'Taking amlodipine daily. Headache gone. BP better.', followUpDate: day(addDays(reg, 44)),
+  }, addDays(reg, 14));
 
-      // Pregnancies for some women of reproductive age
-      if (female && age >= 18 && age <= 40 && rand() < 0.6) {
-        const weeks = int(8, 38);
-        const lmp = addDays(today, -weeks * 7);
-        pregnancyCount += 1;
-        const risk = pregnancyCount % 4 === 1 ? 'high' : rand() < 0.35 ? 'moderate' : 'low';
-        const sys = risk === 'high' ? int(138, 156) : int(104, 128);
-        const dia = risk === 'high' ? int(88, 100) : int(64, 84);
-        const pregId = await emit('pregnancy', ward, {
-          patientId, lmp: day(lmp), edd: eddFromLmp(day(lmp)), gravida: int(1, 4), parity: int(0, 3),
-          riskLevel: risk, bpSystolic: sys, bpDiastolic: dia, hemoglobin: Number((risk === 'high' ? 8.8 + rand() * 1.5 : 10.5 + rand() * 2).toFixed(1)),
-          weightKg: int(45, 68), dangerSigns: risk === 'high' && rand() < 0.5 ? 'Swelling of face and hands' : '',
-          status: 'active', nextVisitDate: day(addDays(today, int(-3, 12))),
-        }, addDays(lmp, 49));
-        // ANC visits roughly every 4 weeks after week 8
-        for (let w = 8; w <= weeks; w += int(4, 6)) {
-          const vd = addDays(lmp, w * 7);
-          if (vd > today) break;
-          await emit('visit', ward, {
-            patientId, pregnancyId: pregId, type: 'ANC', date: day(vd),
-            bpSystolic: sys + int(-6, 6), bpDiastolic: dia + int(-5, 5), weightKg: int(45, 70),
-            hemoglobin: Number((9 + rand() * 3).toFixed(1)), findings: pick(['Normal ANC check', 'Iron and folic acid given', 'TT vaccine given', 'Advised rest']),
-            followUpDate: day(addDays(vd, 28)),
-          }, vd);
-        }
-      }
-    }
-  }
-  console.log(`[seed] inserted ${count} synthetic records`);
+  console.log(`[seed] inserted ${count} demo records`);
   await seedPatientUser();
   return { inserted: count };
 }
