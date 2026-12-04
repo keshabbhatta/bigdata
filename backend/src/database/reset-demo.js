@@ -25,6 +25,11 @@ export async function resetDemo() {
       await client.query('UPDATE audit_log SET user_id = NULL WHERE user_id = ANY($1)', [old]);
       removed.oldDemoUsers = (await client.query('DELETE FROM users WHERE id = ANY($1)', [old])).rowCount;
     }
+    // New edition of the data: phones holding the old records clear them on their next sync.
+    await client.query(
+      `INSERT INTO app_settings (key, value, updated_at) VALUES ('data_epoch', to_jsonb($1::text), now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [crypto.randomUUID()],
+    );
     // The demo patient account is re-linked to the new demo patient by the seed.
     await client.query("DELETE FROM users WHERE username = 'mother'");
     removed.unlinkedPatientAccounts = (await client.query(

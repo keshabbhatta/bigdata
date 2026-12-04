@@ -356,11 +356,15 @@ export async function pullChanges(user, deviceId, since = 0, limit = 300) {
   if (deviceId) {
     await query('UPDATE devices SET last_pull_seq = $1, last_sync_at = now() WHERE device_id = $2', [lastSeq, deviceId]).catch(() => {});
   }
+  // Which edition of the data this is. reset-demo.js starts a new one; phones that
+  // hold records from an older edition then clear them and download again.
+  const epoch = (await query("SELECT value FROM app_settings WHERE key = 'data_epoch'").catch(() => ({ rows: [] }))).rows[0]?.value ?? null;
   return {
     records: records.map(toClientRecord),
     conflicts: conflicts.map(toClientConflict),
     lastSeq,
     hasMore,
+    dataEpoch: epoch,
     serverHlc: serverClock.now(),
   };
 }

@@ -145,6 +145,20 @@ class SyncEngine {
     let since = await getMeta('lastSeq', 0);
     for (let page = 0; page < 100; page += 1) {
       const res = await api.pull(since);
+      // The server's data was reset (a new edition): drop the old copy on this phone and start over.
+      if (page === 0 && res.dataEpoch && res.dataEpoch !== await getMeta('dataEpoch', null)) {
+        if (since > 0) {
+          await db.transaction('rw', db.records, db.outbox, db.conflicts, db.meta, async () => {
+            await db.records.clear(); await db.outbox.clear(); await db.conflicts.clear();
+            await setMeta('lastSeq', 0);
+            await setMeta('dataEpoch', res.dataEpoch);
+          });
+          since = 0;
+          page = -1; // the loop adds 1: download again from the first page
+          continue;
+        }
+        await setMeta('dataEpoch', res.dataEpoch);
+      }
       log.receivedBytes += res.__stats.receivedBytes;
       receiveServerTime(res.serverHlc);
       await this.applyPull(res);
