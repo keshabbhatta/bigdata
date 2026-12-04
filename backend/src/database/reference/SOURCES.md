@@ -2,12 +2,12 @@
 
 | File | Source | Licence |
 |---|---|---|
-| `nepal-health-facilities.csv` | Health facilities of Nepal, Department of Health Services / Survey Department of Nepal, published by WHO Nepal on the Humanitarian Data Exchange: https://data.humdata.org/dataset/health-infrastructure-nepal-3-word-addresses | Public domain (CC0) |
-| `who-nepal-indicators.json` | WHO Global Health Observatory, Nepal country data on HDX: https://data.humdata.org/dataset/who-data-for-npl (each row keeps its own WHO indicator URL) | WHO terms: free to use with attribution |
+| `nepal-health-facilities.csv` | "Health Infrastructure Nepal 3 word Addresses" on the Humanitarian Data Exchange (HDX). Data source: WHO in Nepal. Dated 31 August 2015. Uploaded to HDX by what3words. https://data.humdata.org/dataset/health-infrastructure-nepal-3-word-addresses | Public domain (CC0) |
+| `who-nepal-indicators.json` | "Nepal - Health Indicators", WHO Global Health Observatory data on HDX, published by the World Health Organization: https://data.humdata.org/dataset/who-data-for-npl (each row keeps its own WHO indicator URL) | CC BY-NC-SA 3.0 IGO (non-commercial, with attribution) |
 
 `nepal-health-facilities.csv` lists 8,957 public facilities: health posts, sub health posts, primary health centres, hospitals, district offices and others, each with district, VDC and coordinates.
 
-- Names follow the pre-2017 VDC boundaries.
+- The list is from 2015, so names follow the pre-2017 VDC boundaries, and facilities opened since then are missing.
 - Districts are matched to the current 77. Nawalparasi and Rukum were each split in two, so their facilities count for both new districts.
 - 18 rows were left out because they had no district or a broken facility type.
 

@@ -1,6 +1,6 @@
 // Real public data shown next to the app's own numbers:
 //  - WHO Global Health Observatory figures for Nepal (maternal care, anaemia, health workers)
-//  - Nepal's health facilities (Department of Health Services / Survey Department, via WHO Nepal)
+//  - Nepal's health facilities (WHO Nepal, August 2015, on HDX)
 // Both come from the server's reference tables and are kept on the phone for offline viewing.
 import { useEffect, useState } from 'react';
 import { Building2, Globe2 } from 'lucide-react';
@@ -118,7 +118,7 @@ export function NepalReference({ area }) {
             </div>
           )}
           <p className="border-t border-line-soft px-5 py-2.5 text-[12px] text-ink-soft">
-            {t('Source:')} <a href={SOURCE_HF} target="_blank" rel="noreferrer" className="text-pine">{t('Department of Health Services and Survey Department of Nepal, via WHO Nepal')}</a>
+            {t('Source:')} <a href={SOURCE_HF} target="_blank" rel="noreferrer" className="text-pine">{t('WHO Nepal, 2015 list, on the Humanitarian Data Exchange')}</a>
           </p>
         </Panel>
       )}

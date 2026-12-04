@@ -198,7 +198,7 @@ export default {
   "Health facilities in {place}": "{place} मा स्वास्थ्य संस्थाहरू",
   "{n} in total": "जम्मा {n}",
   "Hospitals, health centres and health posts": "अस्पताल, स्वास्थ्य केन्द्र र स्वास्थ्य चौकी",
-  "Department of Health Services and Survey Department of Nepal, via WHO Nepal": "स्वास्थ्य सेवा विभाग र नापी विभाग, विश्व स्वास्थ्य संगठन नेपालमार्फत",
+  "WHO Nepal, 2015 list, on the Humanitarian Data Exchange": "विश्व स्वास्थ्य संगठन नेपाल, सन् २०१५ को सूची, मानवीय डाटा एक्सचेन्जमा",
   "Community health workers (FCHVs and others)": "सामुदायिक स्वास्थ्यकर्मी (महिला स्वास्थ्य स्वयंसेविका र अन्य)",
   "Pregnant women with at least 4 antenatal visits": "कम्तीमा ४ पटक गर्भजाँच गराएका गर्भवती",
   "Births attended by skilled health personnel": "दक्ष स्वास्थ्यकर्मीको सहयोगमा भएका प्रसूति",

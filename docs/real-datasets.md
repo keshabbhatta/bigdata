@@ -25,7 +25,7 @@ Sewika's demo data is synthetic: real patient records are confidential, and no o
 |---|---|---|
 | **Nepal Health Facility Survey 2021** (DHS Program, MoHP) | Readiness of facilities for antenatal, delivery and child care | [Summary (PDF)](https://dhsprogram.com/pubs/pdf/SR273/SR273.pdf), [Key findings (PDF)](https://dhsprogram.com/pubs/pdf/DM175/DM175.pdf) |
 | **Nepal Health Facility Survey 2015** | Same survey, earlier round | [World Bank Data Catalog](https://datacatalog.worldbank.org/search/dataset/0049210/nepal-health-facility-survey-2015) |
-| **Health facilities of Nepal (points)** | Location of health facilities. Source: Survey Department of Nepal; sponsor: WHO. CSV/GeoJSON, public domain. | [Humanitarian Data Exchange](https://data.humdata.org/dataset/health-infrastructure-nepal-3-word-addresses) |
+| **Health facilities of Nepal (points)** | Location and type of 8,975 health facilities. Data source: WHO in Nepal, dated August 2015, uploaded to HDX by what3words. CSV/GeoJSON, public domain (CC0). | [Humanitarian Data Exchange](https://data.humdata.org/dataset/health-infrastructure-nepal-3-word-addresses) |
 
 ## 4. Nepali research on FCHVs and mobile phones (closest to Sewika)
 
@@ -40,7 +40,7 @@ Sewika's demo data is synthetic: real patient records are confidential, and no o
 
 ## Real data already inside Sewika
 
-- **All 8,957 public health facilities of Nepal**: health posts, sub health posts, primary health centres and hospitals, with district and coordinates. The source is the Department of Health Services and Survey Department list, published by WHO Nepal on HDX in the public domain.
+- **All 8,957 public health facilities of Nepal**: health posts, sub health posts, primary health centres and hospitals, with district and coordinates. The source is the WHO Nepal list of August 2015 on HDX, in the public domain (CC0). It uses the old VDC names.
   - Analytics shows the facilities of the user's district, such as the 83 in Sindhupalchok.
   - "Sample sent to" and "Referred to" in the forms suggest real facility names from the patient's district.
 - **WHO figures for Nepal**:
