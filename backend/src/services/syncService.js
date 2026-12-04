@@ -12,8 +12,10 @@
 //   7. Write the change to the outbox table                        (transactional outbox)
 // If anything fails, the whole transaction rolls back and the device retries later.
 
-import { addAlert, doctorsFor } from './alertService.js';
-import { ENTITIES, OPS, upcastEvent, validateChanges } from '../../../shared/schema.js';
+import { addAlert, doctorsFor, closeConflictAlerts } from './alertService.js';
+import {
+  ENTITIES, OPS, upcastEvent, validateChanges, patientIdentity, normalizeName, examReadings, differingReadings,
+} from '../../../shared/schema.js';
 import { decideField, sameValue } from '../../../shared/merge.js';
 import { vvAddDot } from '../../../shared/versionVector.js';
 import { withTransaction, query } from '../database/pool.js';
@@ -23,8 +25,11 @@ import { serverClock, getSyncMode } from './clock.js';
 import { metrics } from '../middleware/metrics.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Roles that make clinical decisions (doctors, and administrators). */
+export const STAFF = ['supervisor', 'admin'];
+export { examReadings, differingReadings };
 
-class RejectError extends Error {
+export class RejectError extends Error {
   constructor(reason) { super(reason); this.reason = reason; }
 }
 
@@ -59,6 +64,14 @@ export async function processEvent(rawEvent, user, deviceId) {
   const def = ENTITIES[event.entity];
   if (def.staffOnly && !['supervisor', 'admin'].includes(user.role)) return reject(base, `Only doctors can write a ${def.label.toLowerCase()}`);
   if (def.appendOnly && event.op !== 'CREATE') return reject(base, `${def.label} records are append-only; record a new one instead`);
+  // Linking two registrations as one person is a clinical decision for a doctor.
+  if (event.entity === 'patient' && event.changes && 'mergedInto' in event.changes && !STAFF.includes(user.role)) {
+    return reject(base, 'Only a doctor can confirm that two registrations are the same person');
+  }
+  // A verified examination is written by the server when a doctor resolves a conflict, never by a phone.
+  if (event.changes?.verifiesConflictId && deviceId !== 'server') {
+    return reject(base, 'Verified readings are recorded only when a doctor resolves a conflict');
+  }
   const problems = validateChanges(event.entity, event.changes || {}, { requireAll: event.op === 'CREATE' });
   if (problems.length) return reject(base, problems.join('; '));
 
@@ -155,7 +168,36 @@ async function applyInTransaction(client, event, user, deviceId, mode) {
   }
 
   const deleted = op === 'DELETE' ? true : rec.deleted;
-  const vv = vvAddDot(rec.vv, dot);
+  let vv = vvAddDot(rec.vv, dot);
+
+  // A new registration: is this a person another health worker already registered?
+  let matched = null;
+  if (entity === 'patient' && op === 'CREATE' && !deleted && !data.mergedInto) {
+    matched = await matchPatient(client, { recordId, ward, data, writeMeta, eventId });
+    if (matched?.level === 'same') {
+      // Certain match: link the new registration to the existing patient. Both records and
+      // everything recorded under them are kept; the app shows them as one patient.
+      const sdot = await serverDot(client);
+      data.mergedInto = matched.patientId;
+      fieldMeta.mergedInto = {
+        dot: sdot, hlc: serverClock.now(), userId: null, userName: 'Automatic patient match', deviceId: 'server',
+        at: new Date().toISOString(), auto: true,
+      };
+      vv = vvAddDot(vv, sdot);
+      await client.query(
+        "INSERT INTO audit_log (user_id, username, action, target, details) VALUES (NULL, 'system', 'patient.auto_link', $1, $2)",
+        [recordId, JSON.stringify({ linkedTo: matched.patientId, ward, registeredBy: user.name, match: matched.details })],
+      );
+    } else if (matched?.level === 'possible') {
+      conflicts.push({ field: 'identity', conflictId: matched.conflictId });
+    }
+  }
+  // A doctor confirmed (from a phone) that this registration is the same person as another.
+  const linkedNow = entity === 'patient' && data.mergedInto && (applied.includes('mergedInto') || matched?.level === 'same');
+  if (linkedNow && applied.includes('mergedInto')) {
+    await closeIdentityConflicts(client, recordId, user, 'same');
+  }
+
   const openConflicts = (await client.query(
     "SELECT count(*)::int AS n FROM conflicts WHERE record_id = $1 AND status = 'open'", [recordId],
   )).rows[0].n;
@@ -171,11 +213,27 @@ async function applyInTransaction(client, event, user, deviceId, mode) {
   // Two health workers examined the same patient around the same time with different
   // readings: both examinations are kept, and the patient is flagged for a doctor's review.
   if (entity === 'visit' && op === 'CREATE' && data.patientId) {
-    const review = await flagExaminationReview(client, { visitId: recordId, data, user, writeMeta, eventId });
-    if (review) conflicts.push({ field: 'examination', conflictId: review.id, recordId: data.patientId });
-    if (review?.created) {
-      await addAlert(client, (await doctorsFor(client, review.patient)).filter((d) => d !== user.id),
-        { kind: 'review', patientId: data.patientId, ward, data: { patientName: review.patient.data?.name, by: user.name } });
+    const review = await flagExaminationReview(client, { visitId: recordId, data, authorId: user.id, meta: { ...writeMeta, eventId } });
+    if (review) conflicts.push({ field: 'examination', conflictId: review.id, recordId: review.patient.id });
+  }
+  // Two registrations were just linked as one person: compare the examinations recorded
+  // under each of them, as if they had been recorded for the same patient from the start.
+  if (linkedNow) {
+    for (const review of await reviewLinkedExaminations(client, recordId)) {
+      conflicts.push({ field: 'examination', conflictId: review.id, recordId: review.patient.id });
+    }
+  }
+
+  // Field conflicts (two phones changed the same clinical value): tell the doctor.
+  const fieldConflicts = conflicts.filter((c) => !['examination', 'identity'].includes(c.field));
+  if (fieldConflicts.length) {
+    const patient = rec.entity === 'patient' ? { id: recordId, ward, data }
+      : (UUID_RE.test(String(data.patientId || '')) && (await client.query('SELECT id, ward, data FROM records WHERE id = $1', [data.patientId])).rows[0]) || { ward, data: {} };
+    for (const c of fieldConflicts) {
+      await addAlert(client, (await doctorsFor(client, patient)).filter((d) => d !== user.id), {
+        kind: 'conflict', conflictId: c.conflictId, patientId: patient.id || null, ward,
+        data: { patientName: patient.data?.name, field: c.field, entity, by: user.name },
+      });
     }
   }
 
@@ -183,7 +241,10 @@ async function applyInTransaction(client, event, user, deviceId, mode) {
   await alertDoctors(client, { entity, op, recordId, ward, data, applied, user });
 
   const status = conflicts.length ? 'conflict' : 'applied';
-  const result = { applied, skipped, noop, conflicts, mode, upcastedFrom: event.upcastedFrom };
+  const result = {
+    applied, skipped, noop, conflicts, mode, upcastedFrom: event.upcastedFrom,
+    ...(matched ? { matchedPatient: { patientId: matched.patientId, level: matched.level } } : {}),
+  };
   await client.query('UPDATE sync_events SET status = $1, result = $2 WHERE event_id = $3', [status, JSON.stringify(result), eventId]);
 
   // 7. Transactional outbox — same transaction as the data change.
@@ -192,7 +253,7 @@ async function applyInTransaction(client, event, user, deviceId, mode) {
     eventId, entity, recordId, ward, op, status, deviceId, userId: user.id, hlc,
     changes: appliedChanges, conflictFields: conflicts.map((c) => c.field),
     village: data.village ?? null, visitType: data.type ?? null, date: data.date ?? null,
-    riskLevel: data.riskLevel ?? null, patientId: data.patientId ?? null,
+    riskLevel: data.riskLevel ?? null, patientId: data.patientId ?? null, linkedTo: linkedNow ? data.mergedInto : null,
     occurredAt: (clientCreatedAt || new Date()).toISOString(), receivedAt: new Date().toISOString(),
   };
   await client.query('INSERT INTO outbox (topic, key, payload) VALUES ($1, $2, $3), ($4, $2, $5)', [
@@ -203,6 +264,7 @@ async function applyInTransaction(client, event, user, deviceId, mode) {
   return {
     eventId, recordId, status, applied, skipped, noop, conflicts,
     serverSeq: updated.rows[0].server_seq, version: updated.rows[0].version,
+    ...(result.matchedPatient ? { matchedPatient: result.matchedPatient } : {}),
   };
 }
 
@@ -215,7 +277,7 @@ async function alertDoctors(client, { entity, op, recordId, ward, data, applied,
     }
     return;
   }
-  if (op !== 'CREATE' || !data.patientId) return;
+  if (op !== 'CREATE' || !data.patientId || data.verifiesConflictId) return;
   const patient = (await client.query('SELECT id, ward, data FROM records WHERE id = $1', [data.patientId])).rows[0] || { ward, data: {} };
   if (entity === 'visit' && ['urgent', 'critical'].includes(data.condition)) {
     await addAlert(client, others(await doctorsFor(client, patient)),
@@ -226,58 +288,143 @@ async function alertDoctors(client, { entity, op, recordId, ward, data, applied,
   }
 }
 
-// Readings that matter clinically, and how far apart they must be to need a doctor's review.
-const EXAM_LIMITS = { bpSystolic: 10, bpDiastolic: 10, heartRate: 15, temperatureC: 0.5, spo2: 3, weightKg: 2, hemoglobin: 1 };
-const EXAM_FIELDS = [...Object.keys(EXAM_LIMITS), 'condition'];
-
-/** The readings of one examination (only the fields that were filled in). */
-export function examReadings(d = {}) {
-  return Object.fromEntries(EXAM_FIELDS.filter((f) => d[f] !== undefined && d[f] !== null && d[f] !== '').map((f) => [f, d[f]]));
+async function serverDot(client) {
+  return { d: 'server', c: (await client.query("SELECT nextval('server_dot_seq')::int AS c")).rows[0].c };
 }
 
-/** Fields where two examinations disagree enough to need a doctor. */
-export function differingReadings(a = {}, b = {}) {
-  const diff = [];
-  for (const [f, limit] of Object.entries(EXAM_LIMITS)) {
-    if (typeof a[f] === 'number' && typeof b[f] === 'number' && Math.abs(a[f] - b[f]) >= limit) diff.push(f);
+/** Follow "same person as" links to the patient record everything is shown under. */
+export async function canonicalPatientId(client, patientId) {
+  let id = patientId;
+  for (let hop = 0; hop < 5 && id; hop += 1) {
+    const next = (await client.query("SELECT data->>'mergedInto' AS m FROM records WHERE id = $1 AND entity = 'patient'", [id])).rows[0]?.m;
+    if (!next || next === id) break;
+    id = next;
   }
-  if (a.condition && b.condition && a.condition !== b.condition) diff.push('condition');
-  return diff;
+  return id;
 }
 
-async function flagExaminationReview(client, { visitId, data, user, writeMeta, eventId }) {
+/** The patient and every registration linked to it (directly or through another link). */
+async function patientGroup(client, canonicalId) {
+  const { rows } = await client.query(
+    `WITH RECURSIVE grp(id) AS (
+       SELECT $1::uuid
+       UNION
+       SELECT r.id FROM records r JOIN grp g ON r.data->>'mergedInto' = g.id::text WHERE r.entity = 'patient'
+     ) SELECT id::text FROM grp`,
+    [canonicalId],
+  );
+  return rows.map((r) => r.id);
+}
+
+const identityOf = (d = {}) => ({
+  name: d.name ?? null, age: d.age ?? null, dob: d.dob ?? null, bloodGroup: d.bloodGroup ?? null, sex: d.sex ?? null,
+  village: d.village ?? null, phone: d.phone ?? null, household: d.household ?? null,
+});
+
+/**
+ * Compare a new registration with the patients already registered in the ward.
+ * Returns null (no match), { level: 'same', patientId } or { level: 'possible', patientId, conflictId }.
+ */
+async function matchPatient(client, { recordId, ward, data, writeMeta, eventId }) {
+  // Registrations of the same name in a ward are matched one at a time, so two phones
+  // syncing the same person at the same moment still find each other.
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`patient-match:${ward}:${normalizeName(data.name)}`]);
+  const { rows } = await client.query(
+    `SELECT r.id, r.data, r.created_by, r.created_at, u.full_name AS user_name
+       FROM records r LEFT JOIN users u ON u.id = r.created_by
+      WHERE r.ward = $1 AND r.entity = 'patient' AND NOT r.deleted AND r.id <> $2
+        AND coalesce(r.data->>'mergedInto', '') = ''`,
+    [ward, recordId],
+  );
+  let best = null;
+  for (const row of rows) {
+    const m = patientIdentity(data, row.data);
+    if (m.level === 'none') continue;
+    const rank = m.level === 'same' ? 2 : 1;
+    if (!best || rank > best.rank || (rank === best.rank && row.created_at < best.row.created_at)) best = { rank, m, row };
+  }
+  if (!best) return null;
+  const { m, row } = best;
+  if (m.level === 'same') return { level: 'same', patientId: row.id, details: m };
+
+  // Not certain: never merge automatically. Keep both and ask a doctor.
+  const device = (await client.query("SELECT device_id FROM sync_events WHERE record_id = $1 AND op = 'CREATE' ORDER BY seq LIMIT 1", [row.id])).rows[0]?.device_id ?? null;
+  const observations = [
+    { value: { patientId: row.id, ...identityOf(row.data) }, userId: row.created_by ?? null, userName: row.user_name ?? null, deviceId: device, at: row.created_at, eventId: null },
+    { value: { patientId: recordId, ...identityOf(data), match: m }, userId: writeMeta.userId, userName: writeMeta.userName, deviceId: writeMeta.deviceId, at: writeMeta.at, eventId },
+  ];
+  const conflictId = (await client.query(
+    "INSERT INTO conflicts (record_id, ward, entity, field, observations) VALUES ($1, $2, 'patient', 'identity', $3) RETURNING id",
+    [recordId, ward, JSON.stringify(observations)],
+  )).rows[0].id;
+  const doctors = (await doctorsFor(client, { ward, data })).filter((d) => d !== writeMeta.userId);
+  await addAlert(client, doctors, {
+    kind: 'duplicate', conflictId, patientId: recordId, ward,
+    data: { patientName: data.name, otherPatientId: row.id, by: writeMeta.userName },
+  });
+  return { level: 'possible', patientId: row.id, conflictId, details: m };
+}
+
+/** A doctor linked a registration from a phone: an open "possible duplicate" question on it is answered. */
+async function closeIdentityConflicts(client, recordId, user, value) {
+  const { rows } = await client.query(
+    `UPDATE conflicts SET status = 'resolved', resolution = $2, resolved_by = $3, resolved_at = now(), updated_at = now()
+      WHERE record_id = $1 AND field = 'identity' AND status = 'open' RETURNING id`,
+    [recordId, JSON.stringify({ value, note: '', by: user.name, byUserId: user.id, at: new Date().toISOString(), kind: 'identity' }), user.id],
+  );
+  for (const r of rows) await closeConflictAlerts(client, r.id);
+}
+
+/**
+ * Compare a new examination with other health workers' examinations of the same patient
+ * (including registrations linked as the same person) within a day of it. If readings differ
+ * beyond normal measurement variation, open (or extend) one review for the patient.
+ */
+async function flagExaminationReview(client, { visitId, data, authorId, meta }) {
+  if (data.verifiesConflictId) return null; // the doctor's own decision is never questioned
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date || ''))) return null;
+  if (!UUID_RE.test(String(data.patientId || ''))) return null;
+  const canonicalId = await canonicalPatientId(client, data.patientId);
+  // Lock the patient first: two examinations of the same patient syncing at the same
+  // moment are compared one after the other, so the second always sees the first.
+  const patient = (await client.query("SELECT id, ward, open_conflicts, data FROM records WHERE id = $1 AND entity = 'patient' FOR UPDATE", [canonicalId])).rows[0];
+  if (!patient) return null; // the patient record has not reached the server yet
+  const group = await patientGroup(client, canonicalId);
   const others = (await client.query(
-    `SELECT v.id, v.data, v.created_by, v.created_at, u.full_name AS user_name
+    `SELECT v.id, v.data, v.created_by, v.created_at, u.full_name AS user_name,
+            (SELECT s.device_id FROM sync_events s WHERE s.record_id = v.id AND s.op = 'CREATE' ORDER BY s.seq LIMIT 1) AS device_id
        FROM records v LEFT JOIN users u ON u.id = v.created_by
-      WHERE v.entity = 'visit' AND NOT v.deleted AND v.id <> $1 AND v.data->>'patientId' = $2
+      WHERE v.entity = 'visit' AND NOT v.deleted AND v.id <> $1 AND v.data->>'patientId' = ANY($2::text[])
         AND v.created_by IS DISTINCT FROM $3
         AND (v.data->>'date') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-        AND abs((v.data->>'date')::date - $4::date) <= 1`,
-    [visitId, data.patientId, user.id, data.date],
+        AND abs((v.data->>'date')::date - $4::date) <= 1
+        AND NOT EXISTS (SELECT 1 FROM conflicts c WHERE c.record_id = $5 AND c.field = 'examination' AND c.status = 'resolved'
+                         AND c.observations @> jsonb_build_array(jsonb_build_object('value', jsonb_build_object('visitId', v.id::text))))`,
+    [visitId, group, authorId ?? null, data.date, canonicalId],
   )).rows;
   const mine = examReadings(data);
   const clashing = others.filter((o) => differingReadings(mine, examReadings(o.data)).length);
   if (!clashing.length) return null;
 
-  const patient = (await client.query('SELECT id, ward, open_conflicts, data FROM records WHERE id = $1 FOR UPDATE', [data.patientId])).rows[0];
-  if (!patient) return null; // the patient record has not reached the server yet
-  const obs = (visit, readings, meta) => ({
-    value: { visitId: visit, date: meta.date, readings }, userId: meta.userId ?? null, userName: meta.userName ?? null,
-    deviceId: meta.deviceId ?? null, at: meta.at ?? null, eventId: meta.eventId ?? null,
+  const obs = (visit, readings, m) => ({
+    value: { visitId: visit, date: m.date, type: m.type ?? null, readings, verified: Boolean(m.verified) },
+    userId: m.userId ?? null, userName: m.userName ?? null, deviceId: m.deviceId ?? null, at: m.at ?? null, eventId: m.eventId ?? null,
   });
   const observations = [
-    ...clashing.map((o) => obs(o.id, examReadings(o.data), { date: o.data.date, userId: o.created_by, userName: o.user_name, at: o.created_at })),
-    obs(visitId, mine, { date: data.date, ...writeMeta, eventId }),
+    ...clashing.map((o) => obs(o.id, examReadings(o.data), {
+      date: o.data.date, type: o.data.type, verified: Boolean(o.data.verifiesConflictId), userId: o.created_by, userName: o.user_name, deviceId: o.device_id, at: o.created_at,
+    })),
+    obs(visitId, mine, { date: data.date, type: data.type, ...meta }),
   ];
   const open = (await client.query(
     "SELECT id, observations FROM conflicts WHERE record_id = $1 AND field = 'examination' AND status = 'open' FOR UPDATE", [patient.id],
   )).rows[0];
-  let id; let created = false;
+  let id; let created = false; let grew = false;
   if (open) {
     const seen = new Set(open.observations.map((o) => o.value?.visitId));
-    const merged = [...open.observations, ...observations.filter((o) => !seen.has(o.value.visitId))];
-    await client.query('UPDATE conflicts SET observations = $1, updated_at = now() WHERE id = $2', [JSON.stringify(merged), open.id]);
+    const fresh = observations.filter((o) => !seen.has(o.value.visitId));
+    grew = fresh.length > 0;
+    if (grew) await client.query('UPDATE conflicts SET observations = $1, updated_at = now() WHERE id = $2', [JSON.stringify([...open.observations, ...fresh]), open.id]);
     id = open.id;
   } else {
     id = (await client.query(
@@ -292,7 +439,34 @@ async function flagExaminationReview(client, { visitId, data, user, writeMeta, e
        server_seq = nextval('record_seq'), updated_at = now() WHERE id = $1`,
     [patient.id],
   );
+  if (created || grew) {
+    const differing = [...new Set(clashing.flatMap((o) => differingReadings(mine, examReadings(o.data))))];
+    await addAlert(client, (await doctorsFor(client, patient)).filter((d) => d !== authorId), {
+      kind: 'conflict', conflictId: id, patientId: patient.id, ward: patient.ward,
+      data: { patientName: patient.data?.name, field: 'examination', readings: differing, by: meta.userName ?? null, workers: observations.length },
+    });
+  }
   return { id, created, patient };
+}
+
+/** After two registrations are linked, compare the examinations recorded under the newly linked one. */
+async function reviewLinkedExaminations(client, aliasId) {
+  const visits = (await client.query(
+    `SELECT v.id, v.data, v.created_by, v.created_at, u.full_name AS user_name,
+            (SELECT s.device_id FROM sync_events s WHERE s.record_id = v.id AND s.op = 'CREATE' ORDER BY s.seq LIMIT 1) AS device_id
+       FROM records v LEFT JOIN users u ON u.id = v.created_by
+      WHERE v.entity = 'visit' AND NOT v.deleted AND v.data->>'patientId' = $1 ORDER BY v.created_at`,
+    [aliasId],
+  )).rows;
+  const reviews = new Map();
+  for (const v of visits) {
+    const review = await flagExaminationReview(client, {
+      visitId: v.id, data: v.data, authorId: v.created_by,
+      meta: { userId: v.created_by, userName: v.user_name, deviceId: v.device_id, at: v.created_at },
+    });
+    if (review) reviews.set(review.id, review);
+  }
+  return [...reviews.values()];
 }
 
 async function recordConflict(client, { rec, field, currentValue, currentMeta, incomingValue, writeMeta, eventId }) {
@@ -383,6 +557,22 @@ export function toClientConflict(c) {
     observations: c.observations, status: c.status, resolution: c.resolution,
     resolvedAt: c.resolved_at, createdAt: c.created_at, updatedAt: c.updated_at,
   };
+}
+
+/**
+ * Write a change from the server inside a transaction the caller already holds, through
+ * the same merge pipeline as a phone's change (versioned, so every device pulls it).
+ * Used when a doctor resolves a conflict, so the decision and the record change commit together.
+ */
+export async function writeInTransaction(client, user, { entity, recordId, ward, op, changes }) {
+  const problems = validateChanges(entity, changes, { requireAll: op === 'CREATE' });
+  if (problems.length) throw new RejectError(problems.join('; '));
+  const existing = await client.query('SELECT vv FROM records WHERE id = $1', [recordId]);
+  const event = {
+    eventId: crypto.randomUUID(), recordId, entity, ward, op, changes, seenVV: existing.rows[0]?.vv || {},
+    dot: await serverDot(client), hlc: serverClock.now(), schemaVersion: 2, createdAt: new Date().toISOString(),
+  };
+  return applyInTransaction(client, event, user, 'server', 'safe');
 }
 
 /** Write from the server itself (REST API / conflict resolution) through the same pipeline. */

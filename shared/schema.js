@@ -23,6 +23,7 @@ export const ENTITIES = {
     fields: {
       name: { type: 'string', required: true, label: 'Full name' },
       age: { type: 'number', min: 0, max: 120, label: 'Age (years)' },
+      dob: { type: 'date', label: 'Date of birth' },
       sex: { type: 'enum', values: ['female', 'male', 'other'], label: 'Sex' },
       phone: { type: 'string', label: 'Phone' },
       village: { type: 'string', required: true, label: 'Village / tole' },
@@ -92,10 +93,14 @@ export const ENTITIES = {
       sampleId: { type: 'string', label: 'Sample number' },
       sampleSentTo: { type: 'string', label: 'Sample sent to' },
       hemoglobin: { type: 'number', min: 2, max: 20, label: 'Hemoglobin (g/dL)' },
+      bloodSugar: { type: 'number', min: 20, max: 600, label: 'Blood sugar (mg/dL)' },
       findings: { type: 'string', label: 'Findings' },
       referredTo: { type: 'string', label: 'Referred to' },
       followUpDate: { type: 'date', label: 'Follow-up date' },
       correctsVisitId: { type: 'string', label: 'Corrects visit' },
+      // Written only by the server when a doctor resolves a conflict: this examination
+      // holds the readings the doctor confirmed (the patient's verified record).
+      verifiesConflictId: { type: 'string', label: 'Verified by doctor' },
     },
     clinical: [],
   },
@@ -193,6 +198,84 @@ export function editDistance(a, b) {
 /** A likely match (show "possible same person") and a strong match (suggest linking). */
 export const MATCH_POSSIBLE = 45;
 export const MATCH_STRONG = 70;
+
+// ---- Patient identity (used by the server during sync) -----------------------
+// Two health workers can register the same person on two phones while offline, so the
+// two registrations get different ids. The server compares the identifying details:
+// full name, age or date of birth, and blood group. They are matching attributes, not
+// a key: the record id stays the identity, and a match only links the two records.
+//
+//   same      name, age (or date of birth) and blood group all agree     -> linked automatically
+//   possible  close but not certain (spelling, age off by 1-2 years,
+//             blood group missing on one side or different)              -> a doctor decides
+//   none      different people
+
+export function normalizeName(s) {
+  return String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9ऀ-ॿ ]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Age in whole years: from the date of birth when known, otherwise the age entered. */
+export function ageInYears(p = {}, today = new Date()) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(p.dob || ''))) {
+    const [y, m, d] = p.dob.split('-').map(Number);
+    let age = today.getUTCFullYear() - y;
+    if (today.getUTCMonth() + 1 < m || (today.getUTCMonth() + 1 === m && today.getUTCDate() < d)) age -= 1;
+    return age >= 0 ? age : null;
+  }
+  return typeof p.age === 'number' && Number.isFinite(p.age) ? p.age : null;
+}
+
+/**
+ * @returns {{ level: 'same'|'possible'|'none', name?: string, age?: string, bloodGroup?: string, sex?: string }}
+ */
+export function patientIdentity(a = {}, b = {}, today = new Date()) {
+  const na = normalizeName(a.name);
+  const nb = normalizeName(b.name);
+  if (!na || !nb) return { level: 'none' };
+  const name = na === nb ? 'same' : editDistance(na, nb) <= Math.max(1, Math.floor(Math.min(na.length, nb.length) / 6)) ? 'similar' : 'different';
+  if (name === 'different') return { level: 'none' };
+
+  let age;
+  const ya = ageInYears(a, today);
+  const yb = ageInYears(b, today);
+  if (a.dob && b.dob) age = a.dob === b.dob ? 'same' : Math.abs(ya - yb) <= 1 ? 'close' : 'different';
+  else if (ya === null || yb === null) age = 'unknown';
+  else age = ya === yb ? 'same' : Math.abs(ya - yb) <= 2 ? 'close' : 'different';
+  if (age === 'different') return { level: 'none' };
+
+  const bloodGroup = a.bloodGroup && b.bloodGroup ? (a.bloodGroup === b.bloodGroup ? 'same' : 'different') : 'unknown';
+  const sex = a.sex && b.sex ? (a.sex === b.sex ? 'same' : 'different') : 'unknown';
+  const details = { name, age, bloodGroup, sex };
+  if (name === 'same' && age === 'same' && bloodGroup === 'same' && sex !== 'different') return { level: 'same', ...details };
+  // A different blood group only stays a question when everything else is identical
+  // (most likely a mistake when typing); otherwise these are two different people.
+  if (bloodGroup === 'different' && !(name === 'same' && age === 'same')) return { level: 'none', ...details };
+  return { level: 'possible', ...details };
+}
+
+// ---- Comparing two examinations of the same patient --------------------------
+// Readings that matter clinically, and how far apart two workers' readings must be
+// before a doctor has to decide. Smaller differences are normal measurement variation
+// and are treated as the same reading (no conflict).
+export const EXAM_LIMITS = {
+  bpSystolic: 10, bpDiastolic: 10, bloodSugar: 10, heartRate: 15, temperatureC: 0.5, spo2: 3, weightKg: 2, hemoglobin: 1,
+};
+export const EXAM_READINGS = [...Object.keys(EXAM_LIMITS), 'condition'];
+
+/** The readings of one examination (only the fields that were filled in). */
+export function examReadings(d = {}) {
+  return Object.fromEntries(EXAM_READINGS.filter((f) => d[f] !== undefined && d[f] !== null && d[f] !== '').map((f) => [f, d[f]]));
+}
+
+/** Fields where two examinations disagree enough to need a doctor. */
+export function differingReadings(a = {}, b = {}) {
+  const diff = [];
+  for (const [f, limit] of Object.entries(EXAM_LIMITS)) {
+    if (typeof a[f] === 'number' && typeof b[f] === 'number' && Math.abs(a[f] - b[f]) >= limit - 1e-9) diff.push(f);
+  }
+  if (a.condition && b.condition && a.condition !== b.condition) diff.push('condition');
+  return diff;
+}
 
 export const OPS = ['CREATE', 'UPDATE', 'DELETE'];
 

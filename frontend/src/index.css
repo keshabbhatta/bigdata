@@ -44,6 +44,7 @@
   --animate-flow: flow 0.9s linear infinite;
   --animate-climb: climb 1.2s ease-in-out infinite;
   --animate-slide-in: slide-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-slide-in-left: slide-in-left 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-rise: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-page-in: page-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-pop: pop 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -61,6 +62,7 @@
   @keyframes flow { to { background-position: 40px 0; } }
   @keyframes climb { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
   @keyframes slide-in { from { transform: translateX(40px); opacity: 0; } }
+  @keyframes slide-in-left { from { transform: translateX(-100%); } }
   @keyframes rise { from { transform: translateY(10px); opacity: 0; } }
   @keyframes page-in { from { transform: translateY(14px); opacity: 0; } }
   @keyframes pop { from { transform: scale(0.96) translateY(-4px); opacity: 0; } }
@@ -121,6 +123,8 @@ html.dark ::selection { color: #090A10; }
   body {
     @apply bg-paper font-sans text-[15px] leading-normal text-ink antialiased;
     font-variant-numeric: tabular-nums;
+    /* No sideways scrolling on phones. "clip" (unlike "hidden") keeps the sticky header working. */
+    overflow-x: clip;
   }
   :focus-visible { @apply rounded outline-3 outline-offset-2 outline-sky; }
   ::selection { background: var(--color-sunset); color: var(--color-ink); }

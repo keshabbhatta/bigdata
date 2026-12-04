@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HybridLogicalClock, compareHlc, decodeHlc } from '../hlc.js';
 import { vvCompare, vvMerge, vvHasSeen, vvAddDot } from '../versionVector.js';
 import { decideField } from '../merge.js';
-import { upcastEvent, validateChanges } from '../schema.js';
+import { upcastEvent, validateChanges, patientIdentity, ageInYears, differingReadings, examReadings } from '../schema.js';
 
 test('HLC is monotonic even when the wall clock goes backwards', () => {
   let t = 1_000_000;
@@ -87,4 +87,37 @@ test('validation catches bad values', () => {
   assert.equal(validateChanges('pregnancy', { bpSystolic: 999 }).length, 1);
   assert.equal(validateChanges('patient', { name: '' }, { requireAll: true }).length, 2);
   assert.equal(validateChanges('patient', { hacker: 1 }).length, 1);
+});
+
+test('patient identity: name, age and blood group all agreeing is the same person', () => {
+  const a = { name: 'Ram Bahadur', age: 45, bloodGroup: 'A+' };
+  assert.equal(patientIdentity(a, { name: ' ram  BAHADUR ', age: 45, bloodGroup: 'A+' }).level, 'same');
+  // Date of birth on one side, age on the other.
+  const today = new Date('2026-12-04T00:00:00Z');
+  assert.equal(ageInYears({ dob: '1981-06-01' }, today), 45);
+  assert.equal(patientIdentity(a, { name: 'Ram Bahadur', dob: '1981-06-01', bloodGroup: 'A+' }, today).level, 'same');
+});
+
+test('patient identity: close but uncertain details are a question for a doctor', () => {
+  const a = { name: 'Ram Bahadur', age: 45, bloodGroup: 'A+' };
+  assert.equal(patientIdentity(a, { name: 'Ram Bahadr', age: 45, bloodGroup: 'A+' }).level, 'possible');
+  assert.equal(patientIdentity(a, { name: 'Ram Bahadur', age: 46, bloodGroup: 'A+' }).level, 'possible');
+  assert.equal(patientIdentity(a, { name: 'Ram Bahadur', age: 45 }).level, 'possible');
+  assert.equal(patientIdentity(a, { name: 'Ram Bahadur', age: 45, bloodGroup: 'B+' }).level, 'possible', 'likely a typing mistake');
+  assert.equal(patientIdentity({ ...a, sex: 'male' }, { name: 'Ram Bahadur', age: 45, bloodGroup: 'A+', sex: 'female' }).level, 'possible');
+});
+
+test('patient identity: different people are not matched', () => {
+  const a = { name: 'Ram Bahadur', age: 45, bloodGroup: 'A+' };
+  assert.equal(patientIdentity(a, { name: 'Ram Bahadur', age: 70, bloodGroup: 'A+' }).level, 'none');
+  assert.equal(patientIdentity(a, { name: 'Shyam Kumar', age: 45, bloodGroup: 'A+' }).level, 'none');
+  assert.equal(patientIdentity(a, { name: 'Ram Bahadr', age: 46, bloodGroup: 'O-' }).level, 'none');
+});
+
+test('examination readings: differences beyond measurement variation need a doctor', () => {
+  const a = examReadings({ bpSystolic: 120, bpDiastolic: 80, bloodSugar: 110, findings: 'x' });
+  assert.deepEqual(a, { bpSystolic: 120, bpDiastolic: 80, bloodSugar: 110 });
+  assert.deepEqual(differingReadings(a, { bpSystolic: 140, bpDiastolic: 90, bloodSugar: 135 }), ['bpSystolic', 'bpDiastolic', 'bloodSugar']);
+  assert.deepEqual(differingReadings(a, { bpSystolic: 120, bpDiastolic: 80, bloodSugar: 110 }), []);
+  assert.deepEqual(differingReadings(a, { bpSystolic: 124, bpDiastolic: 82 }), [], 'small variation is the same reading');
 });

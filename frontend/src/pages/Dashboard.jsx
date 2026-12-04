@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Baby, Stethoscope, CloudUpload, CalendarClock, AlertTriangle, ClipboardList, UserPlus } from 'lucide-react';
+import { Users, Baby, Stethoscope, CloudUpload, CalendarClock, AlertTriangle, ClipboardList, UserPlus, GitMerge } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/indexedDB.js';
-import { useAuth } from '../context/AuthContext.jsx';
+import { useAuth, isStaff } from '../context/AuthContext.jsx';
 import { useSync } from '../context/SyncContext.jsx';
-import { usePregnancies } from '../hooks/useRecords.js';
+import { usePregnancies, useConflicts } from '../hooks/useRecords.js';
+import { conflictType, conflictTypeLabel } from '../components/ConflictCard.jsx';
 import { gestationalWeeks, riskFlags } from '../../../shared/schema.js';
 import { Avatar, Badge, Button, Empty, Figures, Panel, PanelHead, SkeletonRows, WeeksBar, cx } from '../components/ui.jsx';
 import { daysFromToday, formatDate, formatToday, today, wardFullName, nameParts } from '../utils/format.js';
@@ -18,6 +19,48 @@ function dueLabel(d) {
   if (d < 0) return { text: d === -1 ? t('1 day overdue') : t('{n} days overdue', { n: -d }), tone: 'lali' };
   if (d === 0) return { text: t('Today'), tone: 'marigold' };
   return { text: d === 1 ? t('In 1 day') : t('In {n} days', { n: d }), tone: d <= 3 ? 'marigold' : 'neutral' };
+}
+
+/**
+ * Conflicts waiting for a doctor. Doctors see each one with a button that opens it;
+ * health workers see what is waiting, since only a doctor can resolve it.
+ */
+function ConflictsPanel({ staff }) {
+  const conflicts = useConflicts('open');
+  if (!conflicts || conflicts.length === 0) return null;
+  return (
+    <Panel className="mb-5 border-lali/30" i={2}>
+      <PanelHead title={staff ? t('Conflicts to review') : t('Waiting for a doctor')}
+        hint={staff ? t('Health workers recorded different information for the same patient') : t('Only a doctor can resolve these')} icon={GitMerge}>
+        <Badge tone="lali">{conflicts.length}</Badge>
+      </PanelHead>
+      <ul>
+        {conflicts.slice(0, 5).map((c) => {
+          const name = c.patient?.data?.name || t('Unknown patient');
+          const workers = [...new Set((c.observations || []).map((o) => o.userName).filter(Boolean))];
+          return (
+            <li key={c.id} className="border-t border-line-soft first:border-t-0">
+              <Link to={`/conflicts?focus=${c.id}`} className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-4 py-3 text-inherit no-underline transition-colors hover:bg-lali-wash/50 sm:px-5">
+                <span className="size-2.5 flex-none rounded-full bg-lali" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{name}</div>
+                  <div className="text-[13px] text-ink-soft">
+                    {conflictTypeLabel(conflictType(c))}{workers.length ? ` · ${workers.join(', ')}` : ''}
+                  </div>
+                </div>
+                {staff
+                  ? <span className="inline-flex h-10 items-center rounded-lg bg-lali px-3.5 text-sm font-semibold text-white">{t('Review')}</span>
+                  : <Badge tone="marigold">{t('Waiting for a doctor')}</Badge>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {conflicts.length > 5 && (
+        <Link to="/conflicts" className="block border-t border-line-soft px-5 py-3 text-sm font-semibold text-pine">{t('See all {n} conflicts', { n: conflicts.length })}</Link>
+      )}
+    </Panel>
+  );
 }
 
 export function Dashboard() {
@@ -79,6 +122,8 @@ export function Dashboard() {
         { label: sync.pending ? t('Changes waiting to sync') : t('Everything synced'), value: sync.pending, tone: sync.pending ? 'warn' : 'good', icon: CloudUpload },
       ]} />
 
+      <ConflictsPanel staff={isStaff(user)} />
+
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel i={3}>
           <PanelHead title={t('Due for an antenatal visit')} hint={t('Next 7 days')} icon={CalendarClock} />
@@ -113,7 +158,7 @@ export function Dashboard() {
             <ul>
               {attention.slice(0, 8).map((p, idx) => (
                 <li key={p.id} className="reveal border-t border-line-soft first:border-t-0" style={{ '--i': idx + 5 }}>
-                  <Link to={`/patients/${p.patient.id}`} className="flex items-center gap-3.5 px-5 py-3 text-inherit no-underline transition-colors hover:bg-pine-wash/40">
+                  <Link to={`/patients/${p.patient.id}`} className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-4 py-3 text-inherit no-underline transition-colors hover:bg-pine-wash/40 sm:flex-nowrap sm:px-5">
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold">{p.patient.data.name}</div>
                       <div className="mt-1 flex flex-wrap gap-1.5">
@@ -121,7 +166,8 @@ export function Dashboard() {
                         {p.flags.map((f) => <Badge key={f} tone={f === 'Marked high risk' ? 'marigold' : 'lali'}>{t(f)}</Badge>)}
                       </div>
                     </div>
-                    <WeeksBar weeks={gestationalWeeks(p.data.lmp)} />
+                    {/* Phones: the pregnancy bar goes under the badges instead of squeezing them. */}
+                    <div className="basis-full sm:basis-auto"><WeeksBar weeks={gestationalWeeks(p.data.lmp)} /></div>
                   </Link>
                 </li>
               ))}

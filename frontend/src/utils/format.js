@@ -83,9 +83,10 @@ export const FIELD_LABELS = {
   bpSystolic: 'Blood pressure (systolic)', bpDiastolic: 'Blood pressure (diastolic)', hemoglobin: 'Hemoglobin',
   weightKg: 'Weight', riskLevel: 'Risk level', dangerSigns: 'Danger signs', lmp: 'Last menstrual period',
   edd: 'Expected delivery date', bloodGroup: 'Blood group', allergies: 'Allergies', chronicConditions: 'Chronic conditions',
+  bloodSugar: 'Blood sugar', heartRate: 'Pulse', temperatureC: 'Temperature', spo2: 'Oxygen saturation', condition: 'Patient condition',
 };
 
-export const UNITS = { bpSystolic: 'mmHg', bpDiastolic: 'mmHg', hemoglobin: 'g/dL', weightKg: 'kg', temperatureC: '°C' };
+export const UNITS = { bpSystolic: 'mmHg', bpDiastolic: 'mmHg', hemoglobin: 'g/dL', weightKg: 'kg', temperatureC: '°C', bloodSugar: 'mg/dL', heartRate: '/min', spo2: '%' };
 
 // "Dr. Anita Sharma" -> greeting "Dr. Anita", short "Anita", initials "AS".
 const TITLE = /^(dr|mr|mrs|ms|prof)\.?$/i;

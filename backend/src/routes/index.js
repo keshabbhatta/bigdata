@@ -51,8 +51,9 @@ api.post('/sync/pull', h(sync.pull));
 api.get('/sync/status', h(sync.status));
 
 api.get('/doctors', staffOrWorker, h(care.listDoctors));
-api.get('/alerts', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await listAlerts(req.user.id))));
-api.post('/alerts/read', requireRole('admin', 'supervisor'), h(async (req, res) => { await markRead(req.user.id, req.body || {}); res.json({ ok: true }); }));
+// Doctors get alerts to act on; health workers get told when a doctor resolves their conflict.
+api.get('/alerts', staffOrWorker, h(async (req, res) => res.json(await listAlerts(req.user.id))));
+api.post('/alerts/read', staffOrWorker, h(async (req, res) => { await markRead(req.user.id, req.body || {}); res.json({ ok: true }); }));
 api.get('/lab/status', requireRole('admin', 'supervisor'), lab.labStatus);
 api.get('/notifications', requireRole('admin', 'supervisor'), h(care.listNotifications));
 api.post('/notifications', requireRole('admin', 'supervisor'), h(care.sendNotification));

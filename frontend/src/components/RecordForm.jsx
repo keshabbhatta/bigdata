@@ -1,7 +1,7 @@
 // A form generated from the shared schema. The same field rules are checked
 // here (instantly, offline) and again on the server.
 import { useState } from 'react';
-import { ENTITIES, isClinical, eddFromLmp, validateChanges } from '../../../shared/schema.js';
+import { ENTITIES, isClinical, eddFromLmp, validateChanges, ageInYears } from '../../../shared/schema.js';
 import { saveRecord, ValidationError } from '../offline/repository.js';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -118,6 +118,11 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
     const setOne = (k, v) => setVals((cur) => {
       const next = { ...cur, [k]: v };
       if (k === 'lmp' && ent === 'pregnancy' && v && !cur.edd) next.edd = eddFromLmp(v);
+      // Date of birth known: fill in the age from it (both are used to recognise the same patient).
+      if (k === 'dob' && v && (cur.age === '' || cur.age === null || cur.age === undefined)) {
+        const age = ageInYears({ dob: v });
+        if (age !== null) next.age = String(age);
+      }
       return next;
     });
     return list.filter((f) => !SHOW_IF[f] || SHOW_IF[f](vals)).map((f) => {
@@ -199,11 +204,13 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
   );
 }
 
-export const PATIENT_FIELDS = ['name', 'age', 'sex', 'phone', 'village', 'household', 'assignedDoctorId', 'smsConsent', 'bloodGroup', 'allergies', 'chronicConditions', 'notes'];
+// Name, age or date of birth, and blood group come first: the server uses them to
+// recognise a person another health worker already registered.
+export const PATIENT_FIELDS = ['name', 'age', 'dob', 'sex', 'bloodGroup', 'phone', 'village', 'household', 'assignedDoctorId', 'smsConsent', 'allergies', 'chronicConditions', 'notes'];
 export const PREGNANCY_FIELDS = ['lmp', 'edd', 'gravida', 'parity', 'riskLevel', 'bpSystolic', 'bpDiastolic', 'hemoglobin', 'weightKg', 'dangerSigns', 'nextVisitDate', 'status'];
-export const VISIT_FIELDS = ['type', 'date', 'condition', 'bpSystolic', 'bpDiastolic', 'heartRate', 'temperatureC', 'spo2', 'weightKg', 'hemoglobin',
+export const VISIT_FIELDS = ['type', 'date', 'condition', 'bpSystolic', 'bpDiastolic', 'heartRate', 'temperatureC', 'spo2', 'weightKg', 'hemoglobin', 'bloodSugar',
   'symptoms', 'findings', 'sampleCollected', 'sampleType', 'sampleId', 'sampleSentTo', 'referredTo', 'followUpDate'];
 // The examination recorded together with a new registration (same fields, no visit type).
-export const EXAM_FIELDS = ['condition', 'bpSystolic', 'bpDiastolic', 'heartRate', 'temperatureC', 'spo2', 'weightKg', 'symptoms',
+export const EXAM_FIELDS = ['condition', 'bpSystolic', 'bpDiastolic', 'heartRate', 'temperatureC', 'spo2', 'weightKg', 'bloodSugar', 'symptoms',
   'sampleCollected', 'sampleType', 'sampleId', 'sampleSentTo'];
 export const REPORT_FIELDS = ['reportDate', 'severity', 'labResults', 'summary', 'diagnosis', 'medicines', 'instructions', 'followUpDate'];

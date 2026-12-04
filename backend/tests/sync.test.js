@@ -198,3 +198,171 @@ test('a patient sees only her own records and cannot change anything', async () 
   const analytics = await call('/analytics', { token });
   assert.equal(analytics.status, 403);
 });
+
+// ---- Same patient examined by two health workers ---------------------------------
+// Worker A and worker B each register "Ram Bahadur" (45, A+) on their own phone while
+// offline, so the two registrations have different ids. The server must recognise the
+// same person, keep both examinations, and ask a doctor about the readings that differ.
+
+const suffix = () => Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)]).join('');
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const newRecord = () => ({ id: crypto.randomUUID(), ward: WARD_1, vv: {} });
+const alertsFor = async (token) => (await call('/alerts', { token })).alerts;
+
+function register(d, person, readings) {
+  const p = newRecord();
+  const v = newRecord();
+  return {
+    patient: p,
+    visit: v,
+    events: [
+      d.event('patient', p, 'CREATE', { village: 'Test tole', ...person }),
+      d.event('visit', v, 'CREATE', { patientId: p.id, type: 'general', date: todayIso(), ...readings }),
+    ],
+  };
+}
+
+test('two workers register the same patient: linked automatically and differing readings become one conflict', async () => {
+  const a = device('sita-phone', state.sita);
+  const b = device('gita-phone', state.gita);
+  const person = { name: `Ram Bahadur ${suffix()}`, age: 45, bloodGroup: 'A+', sex: 'male' };
+  const ra = register(a, person, { bpSystolic: 120, bpDiastolic: 80, bloodSugar: 110 });
+  const rb = register(b, { ...person, name: person.name.toUpperCase() }, { bpSystolic: 140, bpDiastolic: 90, bloodSugar: 135 });
+
+  const pa = await a.push(ra.events);
+  assert.deepEqual(pa.results.map((r) => r.status), ['applied', 'applied']);
+  const pb = await b.push(rb.events);
+  assert.equal(pb.results[0].status, 'applied');
+  assert.deepEqual(pb.results[0].matchedPatient, { patientId: ra.patient.id, level: 'same' }, 'second registration is linked, not duplicated');
+  assert.equal(pb.results[1].status, 'conflict');
+  const conflictRef = pb.results[1].conflicts.find((c) => c.field === 'examination');
+  assert.ok(conflictRef, 'readings that differ open an examination conflict');
+
+  const pulled = await b.pull();
+  const second = pulled.records.find((r) => r.id === rb.patient.id);
+  assert.equal(second.data.mergedInto, ra.patient.id);
+  const first = pulled.records.find((r) => r.id === ra.patient.id);
+  assert.equal(first.openConflicts, 1);
+  const c = pulled.conflicts.find((x) => x.id === conflictRef.conflictId);
+  assert.equal(c.status, 'open');
+  assert.equal(c.recordId, ra.patient.id, 'the conflict belongs to the one patient both registrations point to');
+  assert.equal(c.observations.length, 2);
+  const byVisit = Object.fromEntries(c.observations.map((o) => [o.value.visitId, o]));
+  assert.deepEqual(byVisit[ra.visit.id].value.readings, { bpSystolic: 120, bpDiastolic: 80, bloodSugar: 110 });
+  assert.deepEqual(byVisit[rb.visit.id].value.readings, { bpSystolic: 140, bpDiastolic: 90, bloodSugar: 135 });
+  assert.ok(byVisit[rb.visit.id].userName && byVisit[rb.visit.id].deviceId === b.id && byVisit[rb.visit.id].at, 'source worker, device and time are kept');
+  assert.ok(byVisit[ra.visit.id].userName && byVisit[ra.visit.id].deviceId === a.id && byVisit[ra.visit.id].at);
+  // Both original examinations are still there, unchanged.
+  assert.equal(pulled.records.find((r) => r.id === ra.visit.id).data.bpSystolic, 120);
+  assert.equal(pulled.records.find((r) => r.id === rb.visit.id).data.bpSystolic, 140);
+  state.ram = { a, b, ra, rb, conflictId: c.id };
+});
+
+test('the doctor gets exactly one alert for the conflict, even when phones sync again', async () => {
+  const { a, b, ra, rb, conflictId } = state.ram;
+  await a.push(ra.events);
+  const again = await b.push(rb.events);
+  assert.deepEqual(again.results.map((r) => r.status), ['duplicate', 'duplicate']);
+  const mine = (await alertsFor(state.sup)).filter((x) => x.conflictId === conflictId);
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].kind, 'conflict');
+  assert.equal(mine[0].pinned, true, 'stays pinned while the conflict is open');
+  // "Mark all as read" does not hide an open conflict.
+  await call('/alerts/read', { token: state.sup, body: { all: true } });
+  assert.equal((await alertsFor(state.sup)).find((x) => x.conflictId === conflictId).read, false);
+});
+
+test('identical readings from two workers do not create a conflict', async () => {
+  const a = device('sita-phone', state.sita);
+  const b = device('gita-phone', state.gita);
+  const person = { name: `Hari Prasad ${suffix()}`, age: 60, bloodGroup: 'O+' };
+  const readings = { bpSystolic: 130, bpDiastolic: 85, bloodSugar: 100 };
+  await a.push(register(a, person, readings).events);
+  const pb = await b.push(register(b, person, readings).events);
+  assert.equal(pb.results[0].matchedPatient.level, 'same');
+  assert.equal(pb.results[1].status, 'applied');
+});
+
+test('two examinations syncing at the same moment still produce one conflict', async () => {
+  const a = device('sita-phone', state.sita);
+  const b = device('gita-phone', state.gita);
+  const p = newRecord();
+  await a.push([a.event('patient', p, 'CREATE', { name: `Kamala ${suffix()}`, age: 30, bloodGroup: 'B+', village: 'Test tole' })]);
+  const va = a.event('visit', newRecord(), 'CREATE', { patientId: p.id, type: 'general', date: todayIso(), bpSystolic: 110 });
+  const vb = b.event('visit', newRecord(), 'CREATE', { patientId: p.id, type: 'general', date: todayIso(), bpSystolic: 150 });
+  const [x, y] = await Promise.all([a.push([va]), b.push([vb])]);
+  assert.ok([x.results[0].status, y.results[0].status].includes('conflict'));
+  const open = (await call('/conflicts', { token: state.sup })).conflicts.filter((c) => c.recordId === p.id && c.status === 'open');
+  assert.equal(open.length, 1);
+  assert.equal(open[0].observations.length, 2);
+});
+
+test('an uncertain match is shown to the doctor as a possible duplicate, never merged automatically', async () => {
+  const b = device('gita-phone', state.gita);
+  const { ra } = state.ram;
+  const first = (await b.pull()).records.find((r) => r.id === ra.patient.id);
+  // Spelling differs, age is a year off, blood group not known: maybe the same person.
+  const p = newRecord();
+  const r = await b.push([b.event('patient', p, 'CREATE', { name: `${first.data.name.slice(0, -1)}`, age: 46, village: 'Test tole' })]);
+  assert.equal(r.results[0].status, 'conflict');
+  assert.equal(r.results[0].matchedPatient.level, 'possible');
+  const rec = (await b.pull()).records.find((x) => x.id === p.id);
+  assert.ok(!rec.data.mergedInto, 'not linked until a doctor decides');
+  const dup = (await alertsFor(state.sup)).find((x) => x.kind === 'duplicate' && x.patientId === p.id);
+  assert.ok(dup?.conflictId, 'doctor is told about the possible duplicate');
+  state.dup = { patient: p, conflictId: dup.conflictId };
+});
+
+test('health workers cannot resolve conflicts or link registrations', async () => {
+  const r = await call(`/conflicts/${state.ram.conflictId}/resolve`, { token: state.gita, body: { value: state.ram.ra.visit.id } });
+  assert.equal(r.status, 403);
+  const b = device('gita-phone', state.gita);
+  const rec = (await b.pull()).records.find((x) => x.id === state.dup.patient.id);
+  const push = await b.push([b.event('patient', rec, 'UPDATE', { mergedInto: state.ram.ra.patient.id })]);
+  assert.equal(push.results[0].status, 'rejected');
+  const forged = await b.push([b.event('visit', newRecord(), 'CREATE', { patientId: rec.id, type: 'general', date: todayIso(), verifiesConflictId: state.ram.conflictId })]);
+  assert.equal(forged.results[0].status, 'rejected');
+});
+
+test('the doctor enters a corrected value: verified record, originals kept, workers notified', async () => {
+  const { ra, rb, conflictId } = state.ram;
+  const bad = await call(`/conflicts/${conflictId}/resolve`, { token: state.sup, body: { value: 'corrected', readings: { bpSystolic: 999 }, note: 'x' } });
+  assert.equal(bad.status, 400);
+  const r = await call(`/conflicts/${conflictId}/resolve`, {
+    token: state.sup, body: { value: 'corrected', readings: { bpSystolic: 130, bpDiastolic: 85, bloodSugar: 120 }, note: 'Rechecked at the health post' },
+  });
+  assert.equal(r.status, 'resolved');
+  assert.equal(r.resolution.outcome, 'corrected');
+  const again = await call(`/conflicts/${conflictId}/resolve`, { token: state.sup, body: { value: ra.visit.id } });
+  assert.equal(again.status, 409);
+
+  const pulled = await device('sita-phone', state.sita).pull();
+  const c = pulled.conflicts.find((x) => x.id === conflictId);
+  assert.equal(c.status, 'resolved');
+  assert.equal(c.observations.length, 2, 'both original readings stay in the history');
+  assert.equal(c.resolution.by, 'Dr. Anita Sharma');
+  assert.ok(c.resolvedAt);
+  const verified = pulled.records.find((x) => x.entity === 'visit' && x.data.verifiesConflictId === conflictId);
+  assert.ok(verified, 'a doctor-verified examination is added to the record');
+  assert.equal(verified.data.patientId, ra.patient.id);
+  assert.equal(verified.data.bpSystolic, 130);
+  assert.equal(verified.data.bloodSugar, 120);
+  assert.equal(pulled.records.find((x) => x.id === rb.visit.id).data.bpSystolic, 140, 'original examination unchanged');
+  assert.equal(pulled.records.find((x) => x.id === ra.patient.id).openConflicts, 0);
+
+  for (const token of [state.sita, state.gita]) {
+    const note = (await alertsFor(token)).find((x) => x.conflictId === conflictId);
+    assert.equal(note?.kind, 'resolved', 'each health worker is told the conflict was resolved');
+  }
+  const doctorAlert = (await alertsFor(state.sup)).find((x) => x.conflictId === conflictId && x.kind === 'conflict');
+  assert.equal(doctorAlert.read, true);
+  assert.equal(doctorAlert.pinned, false);
+});
+
+test('the doctor confirms a possible duplicate is the same person', async () => {
+  const r = await call(`/conflicts/${state.dup.conflictId}/resolve`, { token: state.sup, body: { value: 'same', note: 'Same phone number' } });
+  assert.equal(r.status, 'resolved');
+  const rec = (await device('gita-phone', state.gita).pull()).records.find((x) => x.id === state.dup.patient.id);
+  assert.equal(rec.data.mergedInto, state.ram.ra.patient.id);
+  assert.equal(rec.openConflicts, 0);
+});

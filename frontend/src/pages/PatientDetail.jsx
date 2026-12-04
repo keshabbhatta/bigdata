@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Stethoscope, Baby, Paperclip, Upload, FileText, MessageSquare, UserRound, FlaskConical } from 'lucide-react';
+import { ArrowLeft, Pencil, Stethoscope, Baby, Paperclip, Upload, FileText, MessageSquare, UserRound, FlaskConical, ShieldCheck } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/indexedDB.js';
 import { saveRecord } from '../offline/repository.js';
@@ -106,6 +106,7 @@ const READINGS = [
   ['spo2', (d) => d.spo2 && `SpO₂ ${d.spo2}%`, (d) => d.spo2 < 94],
   ['weightKg', (d) => d.weightKg && `${d.weightKg} kg`, () => false],
   ['hemoglobin', (d) => d.hemoglobin && `${t('Hb')} ${d.hemoglobin}`, (d) => d.hemoglobin < ANAEMIA_HB],
+  ['bloodSugar', (d) => d.bloodSugar && t('Sugar {n} mg/dL', { n: d.bloodSugar }), (d) => d.bloodSugar >= 200 || d.bloodSugar < 70],
 ];
 
 function ExamItem({ v, labs }) {
@@ -122,6 +123,7 @@ function ExamItem({ v, labs }) {
       <div className="mt-0.5 flex flex-wrap items-center gap-2">
         <span className="font-semibold">{t(VISIT_TITLE[d.type] || 'Visit')}</span>
         <ConditionBadge value={d.condition} />
+        {d.verifiesConflictId && <Badge tone="pine"><ShieldCheck size={12} /> {t('Verified by doctor')}</Badge>}
       </div>
       {chips.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">

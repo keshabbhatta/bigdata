@@ -86,7 +86,7 @@ export const api = {
   pull: (since, limit = 300) => request('/sync/pull', { body: { since, limit }, timeout: 45000 }),
   syncStatus: () => request('/sync/status'),
   conflicts: (status = 'open') => request(`/conflicts?status=${status}`),
-  resolveConflict: (id, value, note) => request(`/conflicts/${id}/resolve`, { body: { value, note } }),
+  resolveConflict: (id, value, note, readings) => request(`/conflicts/${id}/resolve`, { body: { value, note, ...(readings ? { readings } : {}) } }),
   analytics: (ward) => request(`/analytics${ward ? `?ward=${ward}` : ''}`),
   adminOverview: () => request('/admin/overview'),
   audit: () => request('/admin/audit?limit=60'),
