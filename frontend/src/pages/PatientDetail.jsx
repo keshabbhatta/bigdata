@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Stethoscope, Baby, Paperclip, Upload, FileText, MessageSquare, UserRound, FlaskConical, ShieldCheck } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { ArrowLeft, Pencil, Stethoscope, Baby, Paperclip, Upload, FileText, Send, UserRound, FlaskConical, ShieldCheck, CalendarClock, Copy } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/indexedDB.js';
 import { saveRecord } from '../offline/repository.js';
@@ -8,9 +8,10 @@ import { api } from '../services/api.js';
 import { useRecord, useRelated } from '../hooks/useRecords.js';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { RecordForm, PATIENT_FIELDS, PREGNANCY_FIELDS, VISIT_FIELDS, REPORT_FIELDS } from '../components/RecordForm.jsx';
+import { RecordForm, PATIENT_FIELDS, PREGNANCY_FIELDS, VISIT_FIELDS, REPORT_FIELDS, FOLLOWUP_FIELDS } from '../components/RecordForm.jsx';
+import { FollowUps } from '../components/FollowUps.jsx';
+import { AccountPanel, useAccountStatus } from '../components/AccountPanel.jsx';
 import { ConditionBadge } from '../components/Condition.jsx';
-import { MessagePanel } from '../components/MessagePanel.jsx';
 import { useAuth, isStaff } from '../context/AuthContext.jsx';
 import { ConflictCard } from '../components/ConflictCard.jsx';
 import { Avatar, Badge, Button, Empty, Panel, PanelHead, WeeksBar, cx } from '../components/ui.jsx';
@@ -24,6 +25,8 @@ const STATUS = { active: 'Active', delivered: 'Delivered', closed: 'Closed' };
 const VISIT_TITLE = { registration: 'Registration examination', ANC: 'Antenatal check', PNC: 'Postnatal check', general: 'General visit', immunization: 'Immunization visit', referral: 'Referral visit' };
 
 const RISK_TONE = { high: 'lali', moderate: 'marigold', low: 'pine' };
+// The permanent ID, shortened for reading out (the full ID is in Profile and copied by the button).
+const shortId = (id) => String(id).slice(0, 8).toUpperCase();
 
 function Vital({ label, value, unit, bad }) {
   return (
@@ -164,8 +167,12 @@ function LabItem({ l }) {
   );
 }
 
-function ReportItem({ r }) {
+function ReportItem({ r, staff, account, onSend }) {
   const d = r.data;
+  const sync = useSync();
+  const [busy, setBusy] = useState(false);
+  const linked = account?.status === 'linked';
+  const send = async () => { setBusy(true); try { await onSend(r); } finally { setBusy(false); } };
   const rows = [['Laboratory results', d.labResults], ['Report summary', d.summary], ['Diagnosis / assessment', d.diagnosis],
     ['Medicines', d.medicines], ['Treatment instructions', d.instructions]].filter(([, v]) => v);
   return (
@@ -183,6 +190,20 @@ function ReportItem({ r }) {
         {rows.map(([k, v]) => <div key={k}><dt className="inline font-semibold text-ink">{t(k)}: </dt><dd className="inline whitespace-pre-line text-ink-2">{v}</dd></div>)}
         {d.followUpDate && <div><dt className="inline font-semibold text-ink">{t('Follow-up date')}: </dt><dd className="inline">{formatDate(d.followUpDate)}</dd></div>}
       </dl>
+      {d.sentToPatientAt ? (
+        <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-pine"><Send size={13} /> {t('Sent to the patient on {date}', { date: formatDateTime(d.sentToPatientAt) })}{d.sentToPatientBy ? ` · ${d.sentToPatientBy}` : ''}</p>
+      ) : staff ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={send} disabled={busy || !linked || sync.isOffline || r.localOnly || r.pendingCount > 0}>
+            <Send size={14} /> {busy ? t('Sending…') : t('Send to patient')}
+          </Button>
+          <span className="text-[13px] text-ink-soft">
+            {r.localOnly || r.pendingCount > 0 ? t('Sync the report first.')
+              : sync.isOffline ? t('Sending needs an internet connection.')
+                : !account ? '' : !linked ? t('The patient has not created an account yet.') : t('Only the patient sees it, in their own account.')}
+          </span>
+        </div>
+      ) : <p className="mt-1.5 text-[13px] text-ink-soft">{t('Not sent to the patient yet')}</p>}
     </li>
   );
 }
@@ -201,6 +222,18 @@ export function PatientDetail() {
   const sync = useSync();
   const toast = useToast();
   const [form, setForm] = useState(null);
+  const [account, reloadAccount] = useAccountStatus(patient);
+  const justCreated = useLocation().state?.created;
+  const sendReport = async (r) => {
+    try {
+      await api.sendReport(r.id);
+      toast(t('Report sent. The patient sees it in their account after their next sync.'));
+      sync.syncNow();
+    } catch (e) {
+      toast(e.offline ? t('Sending needs an internet connection.') : tMsg(e.message), 'bad');
+      reloadAccount();
+    }
+  };
   const conflicts = useLiveQuery(async () => {
     const ids = [id, ...related.map((r) => r.id)];
     return db.conflicts.where('recordId').anyOf(ids).filter((c) => c.status === 'open').toArray();
@@ -213,6 +246,7 @@ export function PatientDetail() {
     .map((r) => ({ r, date: r.entity === 'report' ? r.data.reportDate : r.entity === 'labresult' ? r.data.resultDate : r.data.date }))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.r.updatedAt || 0) - (a.r.updatedAt || 0)), [related]);
   const latestCondition = visits.find((v) => v.data.condition)?.data.condition;
+  const followups = useMemo(() => related.filter((r) => r.entity === 'followup'), [related]);
   const labs = useMemo(() => related.filter((r) => r.entity === 'labresult').sort((a, b) => (b.data.resultDate || '').localeCompare(a.data.resultDate || '')), [related]);
   const labsByVisit = useMemo(() => labs.reduce((m, l) => m.set(l.data.visitId, [...(m.get(l.data.visitId) || []), l]), new Map()), [labs]);
   // Lab results that came in after the last report: offered in the new report.
@@ -222,7 +256,8 @@ export function PatientDetail() {
 
   // Opened with "View data": jump to the examinations.
   useEffect(() => {
-    if (window.location.hash === '#data' && patient) setTimeout(() => document.getElementById('data')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    const target = window.location.hash.slice(1);
+    if (['data', 'followups', 'messages'].includes(target) && patient) setTimeout(() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth' }), 150);
   }, [patient]);
   const activePreg = pregnancies.find((p) => p.data.status === 'active');
 
@@ -260,6 +295,10 @@ export function PatientDetail() {
         <Avatar name={d.name} seed={d.village} size="lg" />
         <div>
           <h1 className="font-condensed text-[30px] font-semibold md:text-[32px]">{d.name}</h1>
+          <p className="mb-0.5 flex items-center gap-1.5 text-[13px] text-ink-soft" title={patient.id}>
+            {t('Patient ID')}: <span className="font-mono font-semibold tracking-wide text-ink-2 select-all">{shortId(patient.id)}</span>
+            <button type="button" className="cursor-pointer rounded p-0.5 hover:bg-paper" aria-label={t('Copy the full patient ID')} onClick={() => navigator.clipboard?.writeText(patient.id).then(() => toast(t('Patient ID copied.')))}><Copy size={13} /></button>
+          </p>
           <p className="text-ink-soft">{[d.age && t('{n} years', { n: d.age }), SEX[d.sex] ? t(SEX[d.sex]) : d.sex, d.village, wardName(patient.ward)].filter(Boolean).join(', ')}</p>
           {d.assignedDoctorName && (
             <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-2"><UserRound size={15} className="text-pine" /> {t('Doctor: {name}', { name: d.assignedDoctorName })}</p>
@@ -276,11 +315,22 @@ export function PatientDetail() {
         <div className="flex w-full flex-wrap gap-2.5 md:ml-auto md:w-auto">
           <Button variant="ghost" onClick={() => setForm({ kind: 'patient' })}><Pencil size={16} /> {t('Edit')}</Button>
           {d.sex === 'female' && !activePreg && <Button variant="ghost" onClick={() => setForm({ kind: 'pregnancy' })}><Baby size={16} /> {t('Register pregnancy')}</Button>}
-          <Button onClick={() => setForm({ kind: 'visit', syncVitals: true })}><Stethoscope size={16} /> {t('Record examination')}</Button>
+          <Button onClick={() => setForm({ kind: 'visit', syncVitals: true })}><Stethoscope size={16} /> {t('New examination')}</Button>
+          <Button variant="ghost" onClick={() => setForm({ kind: 'followup' })}><CalendarClock size={16} /> {t('Schedule follow-up')}</Button>
           {staff && <Button variant="electric" onClick={() => setForm({ kind: 'report' })}><FileText size={16} /> {t('Add report')}</Button>}
-          {staff && <Button variant="ghost" onClick={() => document.getElementById('messages')?.scrollIntoView({ behavior: 'smooth' })}><MessageSquare size={16} /> {t('Send message')}</Button>}
         </div>
       </div>
+
+      {justCreated && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-pine/30 bg-pine-wash/50 px-5 py-4">
+          <ShieldCheck size={22} className="flex-none text-pine" />
+          <div className="min-w-0 flex-1">
+            <b>{t('Patient registered')}</b>
+            <p className="text-sm text-ink-2">{t("This is the patient's permanent ID. Every examination and report is kept under it, on any phone.")}</p>
+          </div>
+          <span className="font-mono text-2xl font-semibold tracking-wider select-all">{shortId(patient.id)}</span>
+        </div>
+      )}
 
       {conflicts.length > 0 && (
         <div className="mb-5">
@@ -325,7 +375,7 @@ export function PatientDetail() {
               </Empty>
             ) : (
               <ol className="px-5 pb-1.5">
-                {timeline.map(({ r }) => (r.entity === 'report' ? <ReportItem key={r.id} r={r} />
+                {timeline.map(({ r }) => (r.entity === 'report' ? <ReportItem key={r.id} r={r} staff={staff} account={account} onSend={sendReport} />
                   : r.entity === 'labresult' ? <LabItem key={r.id} l={r} /> : <ExamItem key={r.id} v={r} labs={labsByVisit.get(r.id)} />))}
               </ol>
             )}
@@ -336,11 +386,11 @@ export function PatientDetail() {
           <Panel>
             <PanelHead title={t('Profile')} />
             <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 px-5 py-4.5 sm:grid-cols-[140px_1fr] sm:gap-y-2.5">
-              {[['Phone', d.phone], ['Agrees to SMS messages', d.smsConsent === 'yes' ? t('Yes') : d.smsConsent === 'no' ? t('No') : ''], ['Household', d.household], ['Blood group', d.bloodGroup], ['Allergies', d.allergies],
+              {[['Patient ID', patient.id], ['Phone', d.phone], ['Emergency contact', d.emergencyContact], ['Household', d.household], ['Blood group', d.bloodGroup], ['Allergies', d.allergies],
                 ['Chronic conditions', d.chronicConditions], ['Notes', d.notes]].map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-sm text-ink-soft">{t(k)}</dt>
-                  <dd className="mb-2 font-medium sm:mb-0">{v || '–'}</dd>
+                  <dd className={cx('mb-2 font-medium sm:mb-0', k === 'Patient ID' && 'font-mono text-[13px] break-all select-all')}>{v || '–'}</dd>
                 </div>
               ))}
             </dl>
@@ -358,7 +408,8 @@ export function PatientDetail() {
               </ul>
             </Panel>
           )}
-          {staff && <MessagePanel patient={patient} latestCondition={latestCondition} />}
+          <FollowUps followups={followups} onSchedule={() => setForm({ kind: 'followup' })} onEdit={(r) => setForm({ kind: 'followup', record: r })} />
+          <AccountPanel patient={patient} status={account} reload={reloadAccount} />
           <Attachments recordId={patient.id} />
         </div>
       </div>
@@ -374,6 +425,11 @@ export function PatientDetail() {
       {form?.kind === 'report' && (
         <RecordForm entity="report" title={t('Doctor\'s report')} fields={REPORT_FIELDS} saveLabel={t('Save report')}
           fixed={{ patientId: patient.id, ward: patient.ward, ...(visits[0] ? { visitId: visits[0].id } : {}), defaults: { reportDate: today(), severity: latestCondition === 'stable' ? 'normal' : latestCondition || '', labResults: newLabText } }}
+          onClose={() => setForm(null)} />
+      )}
+      {form?.kind === 'followup' && (
+        <RecordForm entity="followup" title={form.record ? t('Change follow-up') : t('Schedule follow-up')} fields={FOLLOWUP_FIELDS} record={form.record}
+          fixed={form.record ? {} : { patientId: patient.id, ward: patient.ward, status: 'scheduled', defaults: { assignedDoctorId: d.assignedDoctorId || '', assignedDoctorName: d.assignedDoctorName || '' } }}
           onClose={() => setForm(null)} />
       )}
       {form?.kind === 'visit' && (

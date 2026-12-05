@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { useVisits } from '../hooks/useRecords.js';
-import { Badge, Empty, Input, PageHead, Panel, Segmented } from '../components/ui.jsx';
+import { useVisits, usePatients } from '../hooks/useRecords.js';
+import { Badge, Button, Empty, Input, PageHead, Panel, Segmented } from '../components/ui.jsx';
 import { formatDate } from '../utils/format.js';
 import { ConditionBadge } from '../components/Condition.jsx';
 import { t } from '../i18n/index.jsx';
@@ -10,23 +10,41 @@ import { t } from '../i18n/index.jsx';
 const TYPE_TONE = { registration: 'pine', ANC: 'lali', PNC: 'lali', immunization: 'sky', referral: 'marigold', general: 'neutral' };
 const TYPE_LABEL = { registration: 'Registration', ANC: 'Antenatal', PNC: 'Postnatal', immunization: 'Immunization', referral: 'Referral', general: 'General' };
 
+const PAGE = 200;
+
 export function VisitHistory() {
   const visits = useVisits();
+  const patients = usePatients();
   const [type, setType] = useState('all');
   const [q, setQ] = useState('');
+  const [shown, setShown] = useState(PAGE);
+  const [showUnseen, setShowUnseen] = useState(false);
+  useEffect(() => setShown(PAGE), [type, q]);
+  const term = q.trim().toLowerCase();
+
+  // Every registered patient is either in a visit below or listed here, so the
+  // patient list and the visit list always add up.
+  const unseen = useMemo(() => {
+    if (!visits || !patients) return [];
+    const seen = new Set(visits.map((v) => v.data.patientId));
+    const byId = new Map(patients.map((p) => [p.id, p]));
+    for (const p of patients) if (p.data.mergedInto && seen.has(p.id)) seen.add(p.data.mergedInto);
+    return patients.filter((p) => !p.data.mergedInto && !seen.has(p.id)
+      && ![...byId.values()].some((o) => o.data.mergedInto === p.id && seen.has(o.id))
+      && (!term || (p.data.name || '').toLowerCase().includes(term)));
+  }, [visits, patients, term]);
 
   const groups = useMemo(() => {
-    const term = q.trim().toLowerCase();
     const list = (visits || []).filter((v) => (type === 'all' || v.data.type === type)
       && (!term || (v.patient?.data.name || '').toLowerCase().includes(term) || (v.data.findings || '').toLowerCase().includes(term) || (v.data.symptoms || '').toLowerCase().includes(term)));
     const map = new Map();
-    for (const v of list.slice(0, 400)) {
+    for (const v of list.slice(0, shown)) {
       const k = v.data.date || 'Unknown date';
       if (!map.has(k)) map.set(k, []);
       map.get(k).push(v);
     }
-    return [...map.entries()];
-  }, [visits, type, q]);
+    return { entries: [...map.entries()], total: list.length };
+  }, [visits, type, term, shown]);
 
   return (
     <>
@@ -42,11 +60,33 @@ export function VisitHistory() {
         ]} />
       </div>
 
-      {visits && groups.length === 0 ? (
+      {(type === 'all' || type === 'registration') && unseen.length > 0 && (
+        <Panel className="mb-4">
+          <div className="flex flex-wrap items-center gap-3 px-5 py-3">
+            <span className="font-semibold">{unseen.length === 1 ? t('1 registered patient has no examination yet') : t('{n} registered patients have no examination yet', { n: unseen.length })}</span>
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setShowUnseen(!showUnseen)}>{showUnseen ? t('Hide') : t('Show')}</Button>
+          </div>
+          {showUnseen && (
+            <ul className="border-t border-line-soft">
+              {unseen.slice(0, 100).map((p) => (
+                <li key={p.id} className="border-t border-line-soft first:border-t-0">
+                  <Link to={`/patients/${p.id}`} className="flex items-center gap-3 px-5 py-2.5 text-inherit no-underline hover:bg-[#f6f8fa]">
+                    <span className="font-semibold">{p.data.name}</span>
+                    <span className="text-[13px] text-ink-soft">{[p.data.age && t('{n} years', { n: p.data.age }), p.data.village].filter(Boolean).join(', ')}</span>
+                    {p.pendingCount > 0 && <Badge tone="marigold" className="ml-auto">{t('Not synced')}</Badge>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      )}
+
+      {visits && groups.entries.length === 0 ? (
         <Panel><Empty title={t('No visits match')}>{t('Change the visit type or search term.')}</Empty></Panel>
       ) : (
         <div className="flex flex-col gap-4">
-          {groups.map(([date, list]) => (
+          {groups.entries.map(([date, list]) => (
             <Panel key={date}>
               <div className="flex items-center gap-3 border-b border-line-soft px-5 py-3">
                 <h2 className="font-semibold">{date === 'Unknown date' ? t('Unknown date') : formatDate(date)}</h2>
@@ -55,7 +95,7 @@ export function VisitHistory() {
               <ul>
                 {list.map((v) => (
                   <li key={v.id} className="border-t border-line-soft first:border-t-0">
-                    <Link to={`/patients/${v.data.patientId}`} className="flex items-start gap-3.5 px-5 py-3 text-inherit no-underline hover:bg-[#f6f8fa]">
+                    <Link to={`/patients/${v.patient?.data.mergedInto || v.data.patientId}`} className="flex items-start gap-3.5 px-5 py-3 text-inherit no-underline hover:bg-[#f6f8fa]">
                       <Badge tone={TYPE_TONE[v.data.type]} className="mt-0.5 w-[100px] justify-center">{TYPE_LABEL[v.data.type] ? t(TYPE_LABEL[v.data.type]) : v.data.type}</Badge>
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold">{v.patient?.data.name || t('Unknown patient')}</div>
@@ -74,6 +114,12 @@ export function VisitHistory() {
               </ul>
             </Panel>
           ))}
+          {groups.total > shown && (
+            <div className="flex flex-col items-center gap-1.5 py-2">
+              <span className="text-[13px] text-ink-soft">{t('Showing {n} of {m} visits', { n: shown, m: groups.total })}</span>
+              <Button variant="ghost" onClick={() => setShown(shown + PAGE)}>{t('Show more')}</Button>
+            </div>
+          )}
         </div>
       )}
     </>

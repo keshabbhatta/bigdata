@@ -68,14 +68,24 @@ export function Dashboard() {
   const sync = useSync();
   const pregnancies = usePregnancies();
   const counts = useLiveQuery(async () => {
-    const all = await db.records.toArray();
-    const alive = all.filter((r) => !r.deleted);
+    // Read by entity (indexed), not the whole database.
+    const of = (entity) => db.records.where('entity').equals(entity).filter((r) => !r.deleted).toArray();
+    const [patients, visits, followups] = await Promise.all([of('patient'), of('visit'), of('followup')]);
     const month = today().slice(0, 7);
+    const names = new Map(patients.map((p) => [p.id, p.data.name]));
+    const owner = new Map(patients.map((p) => [p.id, p.data.mergedInto || p.id]));
+    const byId = new Map(patients.map((p) => [p.id, p]));
     return {
-      patients: alive.filter((r) => r.entity === 'patient').length,
-      visitsThisMonth: alive.filter((r) => r.entity === 'visit' && (r.data.date || '').startsWith(month)).length,
-      recent: alive.filter((r) => r.entity === 'visit').sort((a, b) => (b.pendingCount || 0) - (a.pendingCount || 0) || (b.data.date || '').localeCompare(a.data.date || '') || b.updatedAt - a.updatedAt).slice(0, 6),
-      names: new Map(alive.filter((r) => r.entity === 'patient').map((p) => [p.id, p.data.name])),
+      // Same count as the patient list: a registration linked to another counts once.
+      patients: patients.filter((p) => !p.data.mergedInto).length,
+      visitsThisMonth: visits.filter((r) => (r.data.date || '').startsWith(month)).length,
+      recent: visits.sort((a, b) => (b.pendingCount || 0) - (a.pendingCount || 0) || (b.data.date || '').localeCompare(a.data.date || '') || b.updatedAt - a.updatedAt).slice(0, 6),
+      names,
+      followups: followups
+        .filter((f) => (f.data.status || 'scheduled') === 'scheduled' && f.data.date)
+        .map((f) => ({ ...f, days: daysFromToday(f.data.date), patient: byId.get(owner.get(f.data.patientId) || f.data.patientId) }))
+        .filter((f) => f.days <= 7)
+        .sort((a, b) => a.days - b.days),
     };
   }, [], null);
 
@@ -177,6 +187,33 @@ export function Dashboard() {
       </div>
 
       <Panel className="mt-5" i={5}>
+        <PanelHead title={t('Follow-ups due')} hint={t('Overdue and the next 7 days')} icon={CalendarClock}>
+          {counts?.followups.length > 0 && <Badge tone="sky" className="ml-auto">{counts.followups.length}</Badge>}
+        </PanelHead>
+        {loading ? <SkeletonRows /> : counts.followups.length === 0 ? (
+          <Empty title={t('No follow-ups due')}>{t("Follow-ups scheduled from a patient's page appear here a week before the date.")}</Empty>
+        ) : (
+          <ul>
+            {counts.followups.slice(0, 8).map((f) => {
+              const l = dueLabel(f.days);
+              return (
+                <li key={f.id} className="border-t border-line-soft first:border-t-0">
+                  <Link to={`/patients/${f.patient?.id || f.data.patientId}#followups`} className="flex items-center gap-3.5 px-5 py-3 text-inherit no-underline transition-colors hover:bg-pine-wash/40">
+                    <Avatar name={f.patient?.data.name || '?'} seed={f.patient?.data.village} />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold">{f.patient?.data.name || t('Unknown patient')}</div>
+                      <div className="truncate text-[13px] text-ink-soft">{formatDate(f.data.date)}{f.data.time ? `, ${f.data.time}` : ''} · {f.data.reason}</div>
+                    </div>
+                    <Badge tone={l.tone}>{l.text}</Badge>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+
+      <Panel className="mt-5" i={6}>
         <PanelHead title={t('Latest visits')} hint={t('Unsynced visits are marked in yellow')} icon={ClipboardList} />
         {counts && counts.recent.length === 0 ? (
           <Empty title={t('No records yet')} action={<Link to="/patients" className="font-semibold text-pine">{t('Register the first patient')}</Link>}>

@@ -1,5 +1,5 @@
 // A SMALL, realistic demo: one doctor, two FCHVs in the same ward, an administrator and
-// two patients with a believable history (no real people; names are common Nepali names).
+// five patients with a believable history (no real people; names are common Nepali names).
 // Everything is inserted through the real sync pipeline, recorded by the person who would
 // really have done it, so timelines, alerts and analytics look like real use.
 //
@@ -9,8 +9,8 @@
 // Facility names are real (Department of Health Services list in database/reference).
 import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'node:url';
-import { query } from './pool.js';
-import { processEvent } from '../services/syncService.js';
+import { query, withTransaction } from './pool.js';
+import { processEvent, writeInTransaction } from '../services/syncService.js';
 import { HybridLogicalClock } from '../../../shared/hlc.js';
 import { eddFromLmp } from '../../../shared/schema.js';
 import { DEMO_WARDS, NATION } from '../../../shared/areas.js';
@@ -125,7 +125,7 @@ export async function seedDemoData({ force = false } = {}) {
     patientId: sabina, visitId: anc24, sampleId: 'MH-2411', testName: 'Haemoglobin', result: '10.2', unit: 'g/dL',
     referenceRange: '11.0-14.0', flag: 'abnormal', labName: 'Melamchi Primary health centre laboratory', resultDate: day(wk(24, 2)),
   }, wk(24, 2));
-  await emit(doctor, 'report', {
+  const sabinaReport = await emit(doctor, 'report', {
     patientId: sabina, visitId: anc24, reportDate: day(wk(24, 3)), labResults: 'Haemoglobin 10.2 g/dL (normal 11.0-14.0)',
     summary: 'Mild anaemia in the second trimester. Blood pressure and weight gain are normal.',
     diagnosis: 'Mild anaemia in pregnancy', medicines: 'Iron 60 mg + folic acid 400 mcg, one tablet daily. Calcium 500 mg twice daily.',
@@ -159,8 +159,70 @@ export async function seedDemoData({ force = false } = {}) {
     condition: 'stable', findings: 'Taking amlodipine daily. Headache gone. BP better.', followUpDate: day(addDays(reg, 44)),
   }, addDays(reg, 14));
 
+  // ---- Patient 3: Laxmi Gurung, 41, type 2 diabetes found at a screening ----
+  const l0 = addDays(today, -35);
+  const laxmi = await emit(sita, 'patient', {
+    name: 'Laxmi Gurung', age: 41, sex: 'female', phone: '', village: 'Kalimati', household: 'H-23',
+    bloodGroup: 'A+', allergies: '', chronicConditions: '', smsConsent: 'no',
+    notes: 'Mother had diabetes. Came to the screening camp at the ward office.',
+    assignedDoctorId: String(doctor.id), assignedDoctorName: doctor.name,
+  }, l0);
+  const lv = await emit(sita, 'visit', {
+    patientId: laxmi, type: 'registration', date: day(l0), bpSystolic: 128, bpDiastolic: 82, heartRate: 80, weightKg: 71,
+    bloodSugar: 212, condition: 'attention', symptoms: 'Thirsty, passing urine often at night',
+    findings: 'Random blood sugar high on the glucometer. Fasting sample sent.',
+    sampleCollected: 'yes', sampleType: 'Blood (fasting)', sampleId: 'MH-2502', sampleSentTo: 'Melamchi Primary health centre laboratory',
+  }, l0);
+  await emit(doctor, 'labresult', {
+    patientId: laxmi, visitId: lv, sampleId: 'MH-2502', testName: 'Fasting blood sugar', result: '148', unit: 'mg/dL',
+    referenceRange: '70-100', flag: 'abnormal', labName: 'Melamchi Primary health centre laboratory', resultDate: day(addDays(l0, 2)),
+  }, addDays(l0, 2));
+  await emit(doctor, 'report', {
+    patientId: laxmi, visitId: lv, reportDate: day(addDays(l0, 3)), labResults: 'Fasting blood sugar 148 mg/dL (normal 70-100)',
+    summary: 'Blood sugar high on two tests.', diagnosis: 'Type 2 diabetes, newly found',
+    medicines: 'Metformin 500 mg once daily after the evening meal.',
+    instructions: 'Less rice and sweets, walk 30 minutes a day. FCHV to check blood sugar again in 4 weeks.',
+    followUpDate: day(addDays(l0, 31)), severity: 'attention',
+  }, addDays(l0, 3));
+  await emit(sita, 'followup', {
+    patientId: laxmi, date: day(addDays(today, 2)), time: '10:00', reason: 'Recheck blood sugar after 4 weeks of metformin',
+    instructions: 'Come without eating breakfast.', assignedDoctorId: String(doctor.id), assignedDoctorName: doctor.name, status: 'scheduled',
+  }, addDays(today, -1));
+
+  // ---- Patient 4: Aarav Tamang, 9 months, routine vaccination ----
+  const a0 = addDays(today, -9);
+  const aarav = await emit(gita, 'patient', {
+    name: 'Aarav Tamang', age: 0, sex: 'male', phone: '', village: 'Bhimtar', household: 'H-31',
+    bloodGroup: '', allergies: '', chronicConditions: '', smsConsent: 'no',
+    notes: 'Born at home. Mother: Sunita Tamang.',
+  }, a0);
+  await emit(gita, 'visit', {
+    patientId: aarav, type: 'immunization', date: day(a0), temperatureC: 36.8, weightKg: 8.1, condition: 'stable',
+    findings: 'Measles-rubella (1st dose) given at 9 months. Weight on the normal curve.',
+  }, a0);
+
+  // ---- Patient 5: Hari Bahadur Thapa, 67, cough and breathlessness, referred ----
+  const h0 = addDays(today, -4);
+  const hari = await emit(gita, 'patient', {
+    name: 'Hari Bahadur Thapa', age: 67, sex: 'male', phone: '', village: 'Thulogaun', household: 'H-08',
+    bloodGroup: '', allergies: 'Penicillin', chronicConditions: '', smsConsent: 'no',
+    notes: 'Cooks on an open wood fire. Smoked for 40 years, stopped last year.',
+    assignedDoctorId: String(doctor.id), assignedDoctorName: doctor.name,
+  }, h0);
+  await emit(gita, 'visit', {
+    patientId: hari, type: 'referral', date: day(h0), bpSystolic: 134, bpDiastolic: 84, heartRate: 102, temperatureC: 37.4, spo2: 91,
+    condition: 'urgent', symptoms: 'Cough with sputum for 3 weeks, breathless on walking',
+    findings: 'Oxygen low. Referred for a chest X-ray and sputum test.', referredTo: 'Choutara Hospital',
+  }, h0);
+
   console.log(`[seed] inserted ${count} demo records`);
   await seedPatientUser();
+  // The demo patient ("mother") has an account, so the doctor's report has been sent to her.
+  if ((await query("SELECT 1 FROM users WHERE username = 'mother' AND patient_id = $1", [sabina])).rowCount) {
+    await withTransaction((client) => writeInTransaction(client, doctor, {
+      entity: 'report', recordId: sabinaReport, ward: W1, op: 'UPDATE', changes: { sentToPatientAt: addDays(lmp, 24 * 7 + 3).toISOString(), sentToPatientBy: doctor.name },
+    }));
+  }
   return { inserted: count };
 }
 

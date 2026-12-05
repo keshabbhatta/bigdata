@@ -288,7 +288,7 @@ export function Patients() {
             hint: t('Fill in what you measured. It is saved as the first visit, so the doctor can see it.'),
             fixed: { type: 'registration', date: today() }, defaults: {},
           }}
-          onClose={(saved) => { setAdding(false); if (saved) navigate(`/patients/${saved.id}`); }}
+          onClose={(saved) => { setAdding(false); if (saved) navigate(`/patients/${saved.id}`, { state: { created: true } }); }}
         />
       )}
     </>

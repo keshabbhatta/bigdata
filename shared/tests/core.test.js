@@ -121,3 +121,16 @@ test('examination readings: differences beyond measurement variation need a doct
   assert.deepEqual(differingReadings(a, { bpSystolic: 120, bpDiastolic: 80, bloodSugar: 110 }), []);
   assert.deepEqual(differingReadings(a, { bpSystolic: 124, bpDiastolic: 82 }), [], 'small variation is the same reading');
 });
+
+test('patient identity: phone and house number support a match, a different phone stops an automatic link', () => {
+  const a = { name: 'Kunal Shah', age: 30, phone: '9841234567', village: 'Bhimtar', household: '12' };
+  assert.equal(patientIdentity(a, { name: 'Kunal Shah', age: 30, phone: '+977 984-1234567' }).level, 'same');
+  assert.equal(patientIdentity(a, { name: 'Kunal Shah', phone: '9841234567', village: 'Bhimtar', household: '12' }).level, 'same');
+  assert.equal(patientIdentity({ ...a, bloodGroup: 'A+' }, { name: 'Kunal Shah', age: 30, bloodGroup: 'A+', phone: '9800000000' }).level, 'possible');
+  assert.equal(patientIdentity(a, { name: 'Sunita Shah', age: 30, phone: '9841234567' }).level, 'none', 'a shared family phone is not the same person');
+});
+
+test('time fields are checked', () => {
+  assert.deepEqual(validateChanges('followup', { time: '09:30' }), []);
+  assert.equal(validateChanges('followup', { time: '9.30am' }).length, 1);
+});

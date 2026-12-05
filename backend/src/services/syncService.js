@@ -23,6 +23,7 @@ import { canAccessWard, wardPatterns } from '../middleware/auth.js';
 import { isValidWard, upgradeWard } from '../../../shared/areas.js';
 import { serverClock, getSyncMode } from './clock.js';
 import { metrics } from '../middleware/metrics.js';
+import { createHash } from 'node:crypto';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Roles that make clinical decisions (doctors, and administrators). */
@@ -67,6 +68,10 @@ export async function processEvent(rawEvent, user, deviceId) {
   // Linking two registrations as one person is a clinical decision for a doctor.
   if (event.entity === 'patient' && event.changes && 'mergedInto' in event.changes && !STAFF.includes(user.role)) {
     return reject(base, 'Only a doctor can confirm that two registrations are the same person');
+  }
+  // A report reaches the patient only through the server's "send to patient" action (it checks the account).
+  if (event.changes && ('sentToPatientAt' in event.changes || 'sentToPatientBy' in event.changes) && deviceId !== 'server') {
+    return reject(base, 'A report is sent to the patient from the patient page, not from a phone');
   }
   // A verified examination is written by the server when a doctor resolves a conflict, never by a phone.
   if (event.changes?.verifiesConflictId && deviceId !== 'server') {
@@ -304,7 +309,7 @@ export async function canonicalPatientId(client, patientId) {
 }
 
 /** The patient and every registration linked to it (directly or through another link). */
-async function patientGroup(client, canonicalId) {
+export async function patientGroup(client, canonicalId) {
   const { rows } = await client.query(
     `WITH RECURSIVE grp(id) AS (
        SELECT $1::uuid
@@ -377,7 +382,8 @@ async function closeIdentityConflicts(client, recordId, user, value) {
 
 /**
  * Compare a new examination with other health workers' examinations of the same patient
- * (including registrations linked as the same person) within a day of it. If readings differ
+ * (including registrations linked as the same person) on the same date. Examinations on
+ * different days are separate visits, never a conflict. If readings differ
  * beyond normal measurement variation, open (or extend) one review for the patient.
  */
 async function flagExaminationReview(client, { visitId, data, authorId, meta }) {
@@ -397,7 +403,7 @@ async function flagExaminationReview(client, { visitId, data, authorId, meta }) 
       WHERE v.entity = 'visit' AND NOT v.deleted AND v.id <> $1 AND v.data->>'patientId' = ANY($2::text[])
         AND v.created_by IS DISTINCT FROM $3
         AND (v.data->>'date') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-        AND abs((v.data->>'date')::date - $4::date) <= 1
+        AND (v.data->>'date')::date = $4::date
         AND NOT EXISTS (SELECT 1 FROM conflicts c WHERE c.record_id = $5 AND c.field = 'examination' AND c.status = 'resolved'
                          AND c.observations @> jsonb_build_array(jsonb_build_object('value', jsonb_build_object('visitId', v.id::text))))`,
     [visitId, group, authorId ?? null, data.date, canonicalId],
@@ -508,7 +514,19 @@ export async function pushEvents(events, user, deviceId) {
 }
 
 /** Pull every record (in the user's wards) that changed after `since`. */
+// Bump when the rules of what an account may see change: every phone downloads again once.
+// v2: patients get only the reports a doctor sent them.
+const SCOPE_RULES = 2;
+
 export async function pullChanges(user, deviceId, since = 0, limit = 300) {
+  // A patient sees their own record and everything recorded for them, also under
+  // registrations a doctor (or the matcher) linked as the same person.
+  let own = null;
+  if (user.role === 'patient') {
+    own = UUID_RE.test(String(user.patientId || ''))
+      ? await patientGroup({ query }, await canonicalPatientId({ query }, user.patientId))
+      : ['00000000-0000-0000-0000-000000000000'];
+  }
   const wards = wardPatterns(user);
   const cappedLimit = Math.min(Math.max(Number(limit) || 300, 1), 1000);
   const { rows } = await query(
@@ -516,9 +534,11 @@ export async function pullChanges(user, deviceId, since = 0, limit = 300) {
             u.full_name AS created_by_name
      FROM records r LEFT JOIN users u ON u.id = r.created_by
      WHERE r.server_seq > $1 AND ($2::text[] IS NULL OR r.ward LIKE ANY($2))
-       AND ($4::uuid IS NULL OR r.id = $4 OR r.data->>'patientId' = $4::text)
+       AND ($4::uuid[] IS NULL OR r.id = ANY($4::uuid[]) OR r.data->>'patientId' = ANY($4::text[]))
+       -- Patients get a doctor's report only once the doctor has sent it to them.
+       AND ($4::uuid[] IS NULL OR r.entity <> 'report' OR coalesce(r.data->>'sentToPatientAt', '') <> '')
      ORDER BY r.server_seq ASC LIMIT $3`,
-    [Number(since) || 0, wards, cappedLimit + 1, user.role === 'patient' ? (user.patientId || '00000000-0000-0000-0000-000000000000') : null],
+    [Number(since) || 0, wards, cappedLimit + 1, own],
   );
   const hasMore = rows.length > cappedLimit;
   const records = rows.slice(0, cappedLimit);
@@ -539,6 +559,9 @@ export async function pullChanges(user, deviceId, since = 0, limit = 300) {
     lastSeq,
     hasMore,
     dataEpoch: epoch,
+    // What this account may see. When it changes (a patient account was linked, a doctor's
+    // area changed) the phone downloads again from the start, or older records would be missed.
+    scope: createHash('sha1').update(JSON.stringify([SCOPE_RULES, user.role, wards, own])).digest('hex').slice(0, 16),
     serverHlc: serverClock.now(),
   };
 }

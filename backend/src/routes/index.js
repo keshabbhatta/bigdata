@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import express from 'express';
-import { requireAuth, requireRole, trackDevice, staffOrWorker } from '../middleware/auth.js';
+import { requireAuth, requireRole, trackDevice, staffOrWorker, forgetUser, canAccessWard } from '../middleware/auth.js';
+import { accountStatus, issueLinkCode, redeemLinkCode, sendReportToPatient } from '../services/accountLinkService.js';
+import { verifyWebhook, validSignature, applyWhatsAppStatuses } from '../services/messageService.js';
+import { remindersFor } from '../services/reminderService.js';
+import { query } from '../database/pool.js';
 import * as auth from '../controllers/authController.js';
 import * as care from '../controllers/careController.js';
 import * as lab from '../controllers/labController.js';
@@ -35,6 +39,23 @@ api.get('/auth/config', auth.authConfig);
 api.get('/auth/mail-check', h(auth.mailCheck));
 api.get('/auth/me', requireAuth, auth.me);
 api.post('/auth/me/ward', requireAuth, h(auth.chooseWard));
+// A patient links their account to their health record with the code from the health post.
+api.post('/auth/me/link', requireAuth, h(async (req, res) => {
+  const r = await redeemLinkCode(req.user, req.body?.code, req.ip);
+  forgetUser(req.user.id);
+  res.json({ ok: true, patientId: r.patientId, ward: r.ward });
+}));
+
+// WhatsApp delivery reports from Meta (signed with the app secret; no user sign-in).
+api.get('/webhooks/whatsapp', (req, res) => {
+  const challenge = verifyWebhook(req.query);
+  return challenge === null ? res.sendStatus(403) : res.type('text/plain').send(challenge);
+});
+api.post('/webhooks/whatsapp', h(async (req, res) => {
+  if (!validSignature(req.rawBody, req.get('X-Hub-Signature-256'))) return res.sendStatus(401);
+  await applyWhatsAppStatuses(req.body);
+  return res.sendStatus(200);
+}));
 
 // Laboratory systems send results with their own key (X-Lab-Key), not a user sign-in.
 api.post('/lab/results', h(lab.receiveResults));
@@ -45,6 +66,17 @@ api.get('/patients', staffOrWorker, h(patients.listPatients));
 api.post('/patients', staffOrWorker, h(patients.createPatient));
 api.get('/patients/:id', staffOrWorker, h(patients.getPatient));
 api.put('/patients/:id', staffOrWorker, h(patients.updatePatient));
+// Does the patient have their own account? Create a code to link it.
+api.get('/patients/:id/account', staffOrWorker, h(async (req, res) => res.json(await accountStatus(req.user, req.params.id))));
+// A doctor sends a report to the patient's own account (only when one is linked).
+api.post('/reports/:id/send', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await sendReportToPatient(req.user, req.params.id, req.ip))));
+api.post('/patients/:id/link-code', staffOrWorker, h(async (req, res) => res.status(201).json(await issueLinkCode(req.user, req.params.id, req.body || {}, req.ip))));
+// Reminder status of follow-ups (only follow-ups this user may see).
+api.get('/followups/reminders', staffOrWorker, h(async (req, res) => {
+  const ids = String(req.query.ids || '').split(',').filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 100);
+  const allowed = ids.length ? (await query("SELECT id::text, ward FROM records WHERE id = ANY($1::uuid[]) AND entity = 'followup'", [ids])).rows : [];
+  res.json({ reminders: await remindersFor(allowed.filter((r) => canAccessWard(req.user, r.ward)).map((r) => r.id)) });
+}));
 
 api.post('/sync/push', h(sync.push));
 api.post('/sync/pull', h(sync.pull));

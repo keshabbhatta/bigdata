@@ -36,7 +36,8 @@ export const ENTITIES = {
       assignedDoctorId: { type: 'string', label: 'Assigned doctor' },
       assignedDoctorName: { type: 'string', label: 'Assigned doctor name' },
       // Agreed to receive health messages by SMS on the phone number above.
-      smsConsent: { type: 'enum', values: ['', 'yes', 'no'], label: 'Agrees to SMS messages' },
+      smsConsent: { type: 'enum', values: ['', 'yes', 'no'], label: 'Agrees to SMS / WhatsApp messages' },
+      emergencyContact: { type: 'string', label: 'Emergency contact' },
       // Set when a doctor confirms this registration is the same person as another patient.
       // The record and its history are kept; the app shows both under the other patient.
       mergedInto: { type: 'string', label: 'Same person as' },
@@ -123,6 +124,28 @@ export const ENTITIES = {
       instructions: { type: 'string', label: 'Treatment instructions' },
       followUpDate: { type: 'date', label: 'Follow-up date' },
       severity: { type: 'enum', values: ['', 'normal', 'attention', 'urgent', 'critical'], label: 'Doctor assessment' },
+      // Set only by the server when a doctor sends the report to the patient's own account.
+      sentToPatientAt: { type: 'string', label: 'Sent to the patient' },
+      sentToPatientBy: { type: 'string', label: 'Sent by' },
+    },
+    clinical: [],
+  },
+
+  // A follow-up visit a doctor or health worker schedules. The server reminds the patient
+  // (WhatsApp or SMS, with consent) when it is saved and again the day before.
+  followup: {
+    label: 'Follow-up',
+    appendOnly: false,
+    topic: 'clinic-visit-events',
+    fields: {
+      patientId: { type: 'string', required: true, label: 'Patient' },
+      date: { type: 'date', required: true, label: 'Follow-up date' },
+      time: { type: 'string', pattern: /^([01]\d|2[0-3]):[0-5]\d$/, label: 'Time' },
+      reason: { type: 'string', required: true, label: 'Reason for the follow-up' },
+      instructions: { type: 'string', label: 'Instructions for the patient' },
+      assignedDoctorId: { type: 'string', label: 'Doctor' },
+      assignedDoctorName: { type: 'string', label: 'Doctor name' },
+      status: { type: 'enum', values: ['scheduled', 'done', 'missed', 'cancelled'], label: 'Status' },
     },
     clinical: [],
   },
@@ -245,8 +268,18 @@ export function patientIdentity(a = {}, b = {}, today = new Date()) {
 
   const bloodGroup = a.bloodGroup && b.bloodGroup ? (a.bloodGroup === b.bloodGroup ? 'same' : 'different') : 'unknown';
   const sex = a.sex && b.sex ? (a.sex === b.sex ? 'same' : 'different') : 'unknown';
-  const details = { name, age, bloodGroup, sex };
-  if (name === 'same' && age === 'same' && bloodGroup === 'same' && sex !== 'different') return { level: 'same', ...details };
+  // Phone and house number support a match. A shared family phone alone never does
+  // (the name must match too), and a different phone stops an automatic link.
+  const digits = (s) => String(s || '').replace(/\D/g, '').slice(-10);
+  const pa = digits(a.phone); const pb = digits(b.phone);
+  const phone = pa.length >= 7 && pb.length >= 7 ? (pa === pb ? 'same' : 'different') : 'unknown';
+  const norm = (s) => normalizeName(s);
+  const household = norm(a.household) && norm(b.household) && norm(a.village) === norm(b.village)
+    ? (norm(a.household) === norm(b.household) ? 'same' : 'different') : 'unknown';
+  const details = { name, age, bloodGroup, sex, phone, household };
+  const noContradiction = sex !== 'different' && bloodGroup !== 'different' && phone !== 'different';
+  if (name === 'same' && age === 'same' && bloodGroup === 'same' && noContradiction) return { level: 'same', ...details };
+  if (name === 'same' && age !== 'close' && phone === 'same' && noContradiction && (age === 'same' || household === 'same')) return { level: 'same', ...details };
   // A different blood group only stays a question when everything else is identical
   // (most likely a mistake when typing); otherwise these are two different people.
   if (bloodGroup === 'different' && !(name === 'same' && age === 'same')) return { level: 'none', ...details };
@@ -302,6 +335,8 @@ export function validateChanges(entity, changes, { requireAll = false } = {}) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) problems.push(`${spec.label} must be a date (YYYY-MM-DD)`);
     } else if (typeof value !== 'string') {
       problems.push(`${spec.label} must be text`);
+    } else if (spec.pattern && !spec.pattern.test(value)) {
+      problems.push(`${spec.label} is not in the right format`);
     } else if (value.length > 2000) {
       problems.push(`${spec.label} is too long`);
     }

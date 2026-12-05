@@ -159,13 +159,31 @@ class SyncEngine {
         }
         await setMeta('dataEpoch', res.dataEpoch);
       }
+      // What this account may see changed (a patient linked their record, a health worker
+      // moved ward): download everything again from the start. Records that do not come
+      // back are removed only once that download has finished, and never if they still
+      // hold changes not yet sent.
+      if (page === 0 && res.scope && res.scope !== await getMeta('scope', null)) {
+        await setMeta('scope', res.scope);
+        if (since > 0) {
+          await setMeta('lastSeq', 0);
+          await setMeta('rescan', true);
+          since = 0;
+          page = -1;
+          continue;
+        }
+      }
       log.receivedBytes += res.__stats.receivedBytes;
       receiveServerTime(res.serverHlc);
       await this.applyPull(res);
+      if (await getMeta('rescan', false)) {
+        const seen = (await getMeta('rescanSeen', null)) || [];
+        await setMeta('rescanSeen', seen.concat(res.records.map((r) => r.id)));
+      }
       log.pulled += res.records.length;
       since = res.lastSeq;
       this.set({ progress: `Received ${log.pulled} updates` });
-      if (!res.hasMore) break;
+      if (!res.hasMore) { await this.finishRescan(); break; }
     }
     // Trim acknowledged events (keep the last 300 for the history screen).
     const synced = await db.outbox.where('status').equals('SYNCED').primaryKeys();
@@ -174,8 +192,15 @@ class SyncEngine {
 
   async applyPull({ records, conflicts, lastSeq }) {
     await db.transaction('rw', db.records, db.outbox, db.conflicts, db.meta, async () => {
+      // One look-up for the whole page instead of one per record.
+      const waiting = new Map();
+      if (records.length) {
+        const items = await db.outbox.where('recordId').anyOf(records.map((r) => r.id)).filter((e) => e.status === 'PENDING').toArray();
+        items.sort((a, b) => a.seq - b.seq);
+        for (const e of items) { if (!waiting.has(e.recordId)) waiting.set(e.recordId, []); waiting.get(e.recordId).push(e); }
+      }
       for (const rec of records) {
-        const pending = await db.outbox.where('recordId').equals(rec.id).filter((e) => e.status === 'PENDING').sortBy('seq');
+        const pending = waiting.get(rec.id) || [];
         let data = rec.data;
         let vv = rec.vv;
         for (const e of pending) { data = { ...data, ...e.changes }; vv = vvAddDot(vv, e.dot); }
@@ -188,6 +213,19 @@ class SyncEngine {
       if (touched.size) await db.conflicts.where('recordId').anyOf([...touched]).delete();
       if (conflicts.length) await db.conflicts.bulkPut(conflicts);
       await setMeta('lastSeq', lastSeq);
+    });
+  }
+
+  /** After a full re-download: drop copies this account may no longer see. */
+  async finishRescan() {
+    if (!(await getMeta('rescan', false))) return;
+    const seen = new Set((await getMeta('rescanSeen', null)) || []);
+    await db.transaction('rw', db.records, db.outbox, db.meta, async () => {
+      const pendingIds = new Set((await db.outbox.where('status').equals('PENDING').toArray()).map((e) => e.recordId));
+      const gone = await db.records.filter((r) => !seen.has(r.id) && !r.localOnly && !(r.pendingCount > 0) && !pendingIds.has(r.id)).primaryKeys();
+      if (gone.length) await db.records.bulkDelete(gone);
+      await setMeta('rescan', false);
+      await setMeta('rescanSeen', null);
     });
   }
 }

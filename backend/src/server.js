@@ -16,6 +16,7 @@ import { closePools, withAdvisoryLock } from './database/pool.js';
 import { initStorage } from './services/storageService.js';
 import { connectKafka, disconnectKafka } from './kafka/producer.js';
 import { startOutboxPublisher, stopOutboxPublisher } from './kafka/outboxPublisher.js';
+import { startReminders, stopReminders } from './services/reminderService.js';
 import { startCoordination, stopCoordination, loadDbPointer } from './coordination/coordinator.js';
 import { startFailoverMonitor, stopFailoverMonitor, refreshDbHealth } from './coordination/failover.js';
 
@@ -51,7 +52,8 @@ app.use(cors({
 }));
 app.use(compression());
 // inflate:true lets the app send gzip-compressed sync batches (saves bandwidth on 2G).
-app.use(express.json({ limit: '2mb', inflate: true }));
+// Webhooks keep the exact bytes received, to check the sender's signature.
+app.use(express.json({ limit: '2mb', inflate: true, verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/api/webhooks/')) req.rawBody = buf; } }));
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'tiny' : 'dev', { skip: (req) => req.path === '/metrics' }));
 app.use(httpMetrics);
 app.use((_req, res, next) => { res.setHeader('X-Instance-Id', config.instanceId); next(); });
@@ -143,8 +145,10 @@ async function start() {
   if (config.kafka.brokers.length) connectKafka();
 
   await startCoordination({
-    onElected: () => { startOutboxPublisher(); startFailoverMonitor(); },
-    onDemoted: () => { stopOutboxPublisher(); stopFailoverMonitor(); },
+    // Follow-up reminder messages are switched off for now (no WhatsApp / SMS yet):
+    // set REMINDERS=on to start them again.
+    onElected: () => { startOutboxPublisher(); startFailoverMonitor(); if (process.env.REMINDERS === 'on') startReminders(); },
+    onDemoted: () => { stopOutboxPublisher(); stopFailoverMonitor(); stopReminders(); },
   });
 
   const server = app.listen(config.port, () => {
@@ -155,6 +159,7 @@ async function start() {
     console.log('[web] shutting down');
     server.close();
     stopOutboxPublisher();
+    stopReminders();
     stopFailoverMonitor();
     await disconnectKafka();
     await stopCoordination();

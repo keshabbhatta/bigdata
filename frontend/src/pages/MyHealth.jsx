@@ -1,13 +1,16 @@
 // What a patient sees: her own record only, read-only, available offline.
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarClock, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { CalendarClock, AlertTriangle, ShieldCheck, KeyRound } from 'lucide-react';
 import { db } from '../offline/indexedDB.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { api } from '../services/api.js';
+import { syncEngine } from '../offline/syncEngine.js';
+import { useSync } from '../context/SyncContext.jsx';
 import { gestationalWeeks, ANAEMIA_HB } from '../../../shared/schema.js';
-import { Badge, Empty, Panel, PanelHead, cx } from '../components/ui.jsx';
+import { Badge, Button, Empty, Input, Panel, PanelHead, cx } from '../components/ui.jsx';
 import { daysFromToday, formatDate } from '../utils/format.js';
-import { t, num } from '../i18n/index.jsx';
+import { t, tMsg, num } from '../i18n/index.jsx';
 
 const DANGER_SIGNS = [
   'Bleeding from the vagina',
@@ -39,18 +42,57 @@ function Reading({ label, value, unit, status }) {
   );
 }
 
+function LinkCodeForm() {
+  const { updateUser } = useAuth();
+  const sync = useSync();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const digits = code.replace(/\D/g, '');
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await api.linkAccount(digits);
+      const { user: fresh } = await api.me();
+      updateUser(fresh);
+      syncEngine.sync();
+    } catch (err) {
+      setError(err.offline ? t('Connecting your record needs an internet connection.') : tMsg(err.message));
+    } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2 sm:max-w-[360px]">
+      <label htmlFor="link-code" className="text-sm font-semibold">{t('Account code')}</label>
+      <div className="flex gap-2">
+        <Input id="link-code" inputMode="numeric" autoComplete="one-time-code" placeholder="1234 5678" value={code} maxLength={12}
+          onChange={(e) => setCode(e.target.value)} className="font-mono text-lg tracking-[0.15em]" />
+        <Button type="submit" disabled={busy || digits.length !== 8 || sync.isOffline}><KeyRound size={16} /> {busy ? t('Checking…') : t('Connect')}</Button>
+      </div>
+      {error && <p role="alert" className="rounded-md bg-lali-wash px-3 py-2 text-sm text-lali-deep">{error}</p>}
+      {sync.isOffline && <p className="text-[13px] text-ink-soft">{t('Connecting your record needs an internet connection.')}</p>}
+    </form>
+  );
+}
+
 export function MyHealth() {
   const { user } = useAuth();
   const data = useLiveQuery(async () => {
+    if (!user.patientId) return { me: null };
     const all = await db.records.toArray();
-    const me = all.find((r) => r.entity === 'patient' && (r.id === user.patientId || !user.patientId));
+    const me = all.find((r) => r.entity === 'patient' && r.id === user.patientId);
     if (!me) return { me: null };
-    const mine = all.filter((r) => !r.deleted && r.data.patientId === me.id);
+    // Registrations the health post confirmed as the same person: their history is yours too.
+    const group = new Set([me.id, ...all.filter((r) => r.entity === 'patient' && r.data.mergedInto === me.id).map((r) => r.id)]);
+    const mine = all.filter((r) => !r.deleted && group.has(r.data.patientId));
     return {
       me,
       pregnancy: mine.filter((r) => r.entity === 'pregnancy').sort((a, b) => (b.data.lmp || '').localeCompare(a.data.lmp || ''))[0],
       visits: mine.filter((r) => r.entity === 'visit').sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')),
       reports: mine.filter((r) => r.entity === 'report').sort((a, b) => (b.data.reportDate || '').localeCompare(a.data.reportDate || '')),
+      followups: mine.filter((r) => r.entity === 'followup' && (r.data.status || 'scheduled') === 'scheduled' && daysFromToday(r.data.date) >= 0)
+        .sort((a, b) => (a.data.date || '').localeCompare(b.data.date || '')),
     };
   }, [user.patientId], undefined);
 
@@ -74,10 +116,10 @@ export function MyHealth() {
               <ShieldCheck size={22} className="mt-0.5 flex-none text-pine" />
               <div>
                 <b className="text-[17px]">{t('One more step: connect your health record')}</b>
-                <p className="mt-1 text-ink-2">{t('Tell your health volunteer (FCHV) or health post that you made a Sewika account. They connect it to your health record using this email:')}</p>
-                <p className="mt-2 inline-block rounded-md bg-paper px-3 py-1.5 font-semibold break-all">{user.username}</p>
+                <p className="mt-1 text-ink-2">{t('Ask your health volunteer (FCHV), health post or doctor for your 8-digit account code, then enter it here. Your record is never connected by name or phone number alone.')}</p>
               </div>
             </div>
+            <LinkCodeForm />
             <p className="text-ink-soft">{t('After that, your pregnancy progress, readings, reports and next check-up appear here by themselves. You do not need to sign in again.')}</p>
           </div>
         </Panel>
@@ -162,6 +204,29 @@ export function MyHealth() {
                 {data.reports[0].data.followUpDate && <p><b>{t('Next check-up')}:</b> {formatDate(data.reports[0].data.followUpDate)}</p>}
                 {data.reports[0].createdByName && <p className="text-[13px] text-ink-soft">{data.reports[0].createdByName}</p>}
               </div>
+            </Panel>
+          )}
+
+          {data.followups?.length > 0 && (
+            <Panel className="border-pine/30">
+              <PanelHead title={t('Your next follow-up')} />
+              <ul>
+                {data.followups.map((f) => {
+                  const days = daysFromToday(f.data.date);
+                  return (
+                    <li key={f.id} className="flex items-start gap-3 border-t border-line-soft px-5 py-3.5 first:border-t-0">
+                      <CalendarClock size={20} className="mt-0.5 flex-none text-pine" />
+                      <div>
+                        <b className="font-condensed text-xl">{formatDate(f.data.date)}{f.data.time ? `, ${f.data.time}` : ''}</b>
+                        <span className="ml-2 text-sm text-ink-soft">{days === 0 ? t('Today') : days === 1 ? t('In 1 day') : t('In {n} days', { n: days })}</span>
+                        <p className="text-ink-2">{f.data.reason}</p>
+                        {f.data.instructions && <p className="text-sm text-ink-soft">{f.data.instructions}</p>}
+                        {f.data.assignedDoctorName && <p className="text-sm text-ink-soft">{t('Doctor: {name}', { name: f.data.assignedDoctorName })}</p>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </Panel>
           )}
 

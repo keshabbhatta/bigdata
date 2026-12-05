@@ -16,7 +16,7 @@ import { isValidWard, inScope, upgradeWard } from '../../../shared/areas.js';
 import { ConditionPicker } from './Condition.jsx';
 import { DoctorSelect } from './DoctorSelect.jsx';
 
-const LONG_TEXT = new Set(['notes', 'findings', 'dangerSigns', 'outcome', 'symptoms', 'labResults', 'summary', 'diagnosis', 'medicines', 'instructions']);
+const LONG_TEXT = new Set(['notes', 'findings', 'dangerSigns', 'outcome', 'symptoms', 'labResults', 'summary', 'diagnosis', 'medicines', 'instructions', 'reason']);
 // Fields that use the whole row.
 const WIDE = new Set(['name', 'condition', 'assignedDoctorId', 'severity']);
 // Fields shown only when they apply.
@@ -28,6 +28,7 @@ const ENUM_LABELS = {
   active: 'Active', delivered: 'Delivered', closed: 'Closed', general: 'General', immunization: 'Immunization',
   referral: 'Referral', ANC: 'ANC (antenatal)', PNC: 'PNC (postnatal)', '': 'Not known',
   registration: 'Registration', yes: 'Yes', no: 'No',
+  scheduled: 'Scheduled', done: 'Done', missed: 'Missed', cancelled: 'Cancelled',
 };
 
 function toForm(entity, fields, data) {
@@ -149,8 +150,10 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
         control = <Input {...common} type="number" inputMode="decimal" step="any" min={spec.min} max={spec.max} />;
       } else if (spec.type === 'date') {
         control = <Input {...common} type="date" />;
+      } else if (f === 'time') {
+        control = <Input {...common} type="time" />;
       } else {
-        control = <Input {...common} type={f === 'phone' ? 'tel' : 'text'} list={f === 'village' ? 'villages' : FACILITY_FIELDS.has(f) ? 'facilities' : undefined} autoComplete="off" />;
+        control = <Input {...common} type={f === 'phone' || f === 'emergencyContact' ? 'tel' : 'text'} list={f === 'village' ? 'villages' : FACILITY_FIELDS.has(f) ? 'facilities' : undefined} autoComplete="off" />;
       }
       return (
         <Field key={`${ent}-${f}`} label={`${t(spec.label)}${spec.required ? ' *' : ''}`} clinical={isClinical(ent, f)} className={cx(full && 'sm:col-span-2')}>
@@ -168,7 +171,7 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
       footer={(
         <>
           <Button variant="ghost" type="button" onClick={() => onClose(null)}>{t('Cancel')}</Button>
-          <Button type="submit" form={formId} disabled={busy}>{busy ? t('Saving…') : saveLabel || (record ? t('Save changes') : t({ patient: 'Save patient', pregnancy: 'Save pregnancy', visit: 'Save visit', report: 'Save report' }[entity]))}</Button>
+          <Button type="submit" form={formId} disabled={busy}>{busy ? t('Saving…') : saveLabel || (record ? t('Save changes') : t({ patient: 'Save patient', pregnancy: 'Save pregnancy', visit: 'Save visit', report: 'Save report', followup: 'Save follow-up' }[entity]))}</Button>
         </>
       )}
     >
@@ -206,11 +209,13 @@ export function RecordForm({ entity, title, fields, record, fixed = {}, wards = 
 
 // Name, age or date of birth, and blood group come first: the server uses them to
 // recognise a person another health worker already registered.
-export const PATIENT_FIELDS = ['name', 'age', 'dob', 'sex', 'bloodGroup', 'phone', 'village', 'household', 'assignedDoctorId', 'smsConsent', 'allergies', 'chronicConditions', 'notes'];
+export const PATIENT_FIELDS = ['name', 'age', 'dob', 'sex', 'bloodGroup', 'phone', 'village', 'household', 'emergencyContact', 'assignedDoctorId', 'allergies', 'chronicConditions', 'notes'];
 export const PREGNANCY_FIELDS = ['lmp', 'edd', 'gravida', 'parity', 'riskLevel', 'bpSystolic', 'bpDiastolic', 'hemoglobin', 'weightKg', 'dangerSigns', 'nextVisitDate', 'status'];
 export const VISIT_FIELDS = ['type', 'date', 'condition', 'bpSystolic', 'bpDiastolic', 'heartRate', 'temperatureC', 'spo2', 'weightKg', 'hemoglobin', 'bloodSugar',
   'symptoms', 'findings', 'sampleCollected', 'sampleType', 'sampleId', 'sampleSentTo', 'referredTo', 'followUpDate'];
 // The examination recorded together with a new registration (same fields, no visit type).
 export const EXAM_FIELDS = ['condition', 'bpSystolic', 'bpDiastolic', 'heartRate', 'temperatureC', 'spo2', 'weightKg', 'bloodSugar', 'symptoms',
   'sampleCollected', 'sampleType', 'sampleId', 'sampleSentTo'];
+// A follow-up visit: the date and reason are needed; the patient is reminded (with consent).
+export const FOLLOWUP_FIELDS = ['date', 'time', 'reason', 'instructions', 'assignedDoctorId'];
 export const REPORT_FIELDS = ['reportDate', 'severity', 'labResults', 'summary', 'diagnosis', 'medicines', 'instructions', 'followUpDate'];
