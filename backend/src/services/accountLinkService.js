@@ -91,25 +91,50 @@ export async function issueLinkCode(user, patientId, { send = false } = {}, ip) 
 }
 
 /**
- * A doctor sends a report to the patient's own account. Only possible once the patient
- * has created an account and linked it to this record; until then the report stays with
- * the health post. The report itself is never changed, only marked as sent.
+ * A doctor shares a clinical record with the patient's own account. Only possible once
+ * the patient has created an account and linked it to this record.
  */
-export async function sendReportToPatient(user, reportId, ip) {
-  if (!UUID_RE.test(String(reportId || ''))) throw fail(404, 'Report not found.');
-  const r = (await query("SELECT id, ward, data FROM records WHERE id = $1 AND entity = 'report' AND NOT deleted", [reportId])).rows[0];
-  if (!r) throw fail(404, 'Report not found. If it was written offline, sync first.');
-  if (!canAccessWard(user, r.ward)) throw fail(403, 'This report is outside your area.');
+export async function sendRecordToPatient(user, recordId, ip) {
+  if (!UUID_RE.test(String(recordId || ''))) throw fail(404, 'Record not found.');
+  const r = (await query("SELECT id, entity, ward, data FROM records WHERE id = $1 AND entity IN ('visit', 'report', 'labresult') AND NOT deleted", [recordId])).rows[0];
+  if (!r) throw fail(404, 'Record not found. If it was written offline, sync first.');
+  if (!canAccessWard(user, r.ward)) throw fail(403, 'This record is outside your area.');
+  if (!r.data.patientId) throw fail(400, 'This record is not linked to a patient.');
   if (r.data.sentToPatientAt) return { id: r.id, sentToPatientAt: r.data.sentToPatientAt, already: true };
   const p = await patientInScope(user, r.data.patientId);
   const account = await linkedAccount(await patientGroup(pool, p.id));
   if (!account) throw fail(409, 'This patient has not created an account yet. Give them an account code first; the report can be sent once their account is linked.');
   const at = new Date().toISOString();
   await withTransaction((client) => writeInTransaction(client, user, {
-    entity: 'report', recordId: r.id, ward: r.ward, op: 'UPDATE', changes: { sentToPatientAt: at, sentToPatientBy: user.name || user.username },
+    entity: r.entity, recordId: r.id, ward: r.ward, op: 'UPDATE', changes: { sentToPatientAt: at, sentToPatientBy: user.name || user.username },
   }));
-  await audit(user, 'report.sent_to_patient', r.id, { patientId: p.id }, ip);
+  await audit(user, 'record.sent_to_patient', r.id, { patientId: p.id, entity: r.entity }, ip);
   return { id: r.id, sentToPatientAt: at };
+}
+
+export const sendReportToPatient = sendRecordToPatient;
+
+/** A doctor sends an uploaded document (e.g. a lab report photo or PDF) to the patient's account. */
+export async function sendAttachmentToPatient(user, attachmentId, ip) {
+  if (!UUID_RE.test(String(attachmentId || ''))) throw fail(404, 'File not found.');
+  const a = (await query(
+    `SELECT a.id, a.sent_to_patient_at, r.id AS record_id, r.entity, r.ward, r.data
+     FROM attachments a JOIN records r ON r.id = a.record_id AND NOT r.deleted WHERE a.id = $1`,
+    [attachmentId],
+  )).rows[0];
+  if (!a) throw fail(404, 'File not found.');
+  if (!canAccessWard(user, a.ward)) throw fail(403, 'This file is outside your area.');
+  if (a.sent_to_patient_at) return { id: a.id, sentToPatientAt: a.sent_to_patient_at, already: true };
+  const p = await patientInScope(user, a.entity === 'patient' ? a.record_id : a.data?.patientId);
+  const account = await linkedAccount(await patientGroup(pool, p.id));
+  if (!account) throw fail(409, 'This patient has not created an account yet. Give them an account code first; the document can be sent once their account is linked.');
+  const by = user.name || user.username;
+  const { rows } = await query(
+    'UPDATE attachments SET sent_to_patient_at = now(), sent_to_patient_by = $2 WHERE id = $1 RETURNING sent_to_patient_at',
+    [a.id, by],
+  );
+  await audit(user, 'attachment.sent_to_patient', a.id, { patientId: p.id }, ip);
+  return { id: a.id, sentToPatientAt: rows[0].sent_to_patient_at, sentToPatientBy: by };
 }
 
 /** The patient enters the code in their own account. */

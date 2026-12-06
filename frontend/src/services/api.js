@@ -79,6 +79,7 @@ export const api = {
   sendNotification: (patientId, message, severity, channel) => request('/notifications', { body: { patientId, message, severity, channel } }),
   accountStatus: (patientId) => request(`/patients/${patientId}/account`, { timeout: 12000 }),
   issueLinkCode: (patientId, send) => request(`/patients/${patientId}/link-code`, { body: { send } }),
+  sendRecord: (recordId) => request(`/records/${recordId}/send`, { body: {} }),
   sendReport: (reportId) => request(`/reports/${reportId}/send`, { body: {} }),
   linkAccount: (code) => request('/auth/me/link', { body: { code } }),
   followupReminders: (ids) => request(`/followups/reminders?ids=${ids.map(encodeURIComponent).join(',')}`, { timeout: 12000 }),
@@ -106,6 +107,8 @@ export const api = {
   failover: () => request('/admin/failover', { body: {} }),
   flushOutbox: () => request('/admin/outbox/flush', { body: {} }),
   attachments: (recordId) => request(`/records/${recordId}/attachments`),
+  myDocuments: () => request('/me/documents'),
+  sendAttachment: (id) => request(`/attachments/${id}/send`, { body: {} }),
   upload: (recordId, file, dataBase64) => request('/attachments', { body: { recordId, filename: file.name, contentType: file.type, dataBase64 } }),
   async download(id) {
     const res = await fetch(`${BASE}/api/attachments/${id}`, { headers: { Authorization: `Bearer ${token}` } });

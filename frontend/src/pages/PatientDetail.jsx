@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Stethoscope, Baby, Paperclip, Upload, FileText, Send, UserRound, FlaskConical, ShieldCheck, CalendarClock, Copy } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Pencil, Stethoscope, Baby, Paperclip, Upload, FileText, Send, UserRound, FlaskConical, ShieldCheck, CalendarClock, Copy, CheckCircle2, Trash2 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/indexedDB.js';
 import { saveRecord } from '../offline/repository.js';
@@ -39,7 +39,7 @@ function Vital({ label, value, unit, bad }) {
   );
 }
 
-function Attachments({ recordId }) {
+function Attachments({ recordId, staff, account }) {
   const sync = useSync();
   const toast = useToast();
   const [items, setItems] = useState(null);
@@ -69,8 +69,26 @@ function Attachments({ recordId }) {
     }
   };
   const open = async (id) => {
-    const blob = await api.download(id);
-    window.open(URL.createObjectURL(blob), '_blank');
+    try {
+      const blob = await api.download(id);
+      window.open(URL.createObjectURL(blob), '_blank');
+    } catch (err) {
+      toast(tMsg(err.message), 'bad');
+    }
+  };
+  const [sending, setSending] = useState('');
+  const linked = account?.status === 'linked';
+  const send = async (a) => {
+    setSending(a.id);
+    try {
+      await api.sendAttachment(a.id);
+      toast(t('Document sent. The patient can now view and download it in their account.'));
+      load();
+    } catch (err) {
+      toast(err.offline ? t('Sending needs an internet connection.') : tMsg(err.message), 'bad');
+    } finally {
+      setSending('');
+    }
   };
 
   return (
@@ -90,10 +108,27 @@ function Attachments({ recordId }) {
       ) : (
         <ul>
           {items.map((a) => (
-            <li key={a.id} className="flex items-center gap-3 border-t border-line-soft px-5 py-3 first:border-t-0">
-              <Paperclip size={16} className="text-ink-soft" />
-              <button type="button" className="cursor-pointer font-semibold text-pine" onClick={() => open(a.id)}>{a.filename}</button>
-              <span className="ml-auto text-[13px] text-ink-soft">{bytes(a.size_bytes)}, {formatDateTime(a.created_at)}</span>
+            <li key={a.id} className="border-t border-line-soft px-5 py-3 first:border-t-0">
+              <div className="flex items-center gap-3">
+                <Paperclip size={16} className="flex-none text-ink-soft" />
+                <button type="button" className="min-w-0 cursor-pointer truncate font-semibold text-pine" onClick={() => open(a.id)}>{a.filename}</button>
+                <span className="ml-auto flex-none text-[13px] text-ink-soft">{bytes(a.size_bytes)}, {formatDateTime(a.created_at)}</span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 pl-7">
+                {a.sent_to_patient_at ? (
+                  <>
+                    <Button size="sm" variant="ghost" disabled className="border-pine/40 text-pine"><CheckCircle2 size={14} /> {t('Sent')}</Button>
+                    <span className="text-[13px] text-ink-soft">{t('Sent to the patient on {date}', { date: formatDateTime(a.sent_to_patient_at) })}{a.sent_to_patient_by ? ` · ${a.sent_to_patient_by}` : ''}</span>
+                  </>
+                ) : staff ? (
+                  <>
+                    <Button size="sm" variant="electric" onClick={() => send(a)} disabled={Boolean(sending) || !linked}>
+                      <Send size={14} /> {sending === a.id ? t('Sending…') : t('Send to patient')}
+                    </Button>
+                    {account && !linked && <span className="text-[13px] text-ink-soft">{t('The patient has not created an account yet.')}</span>}
+                  </>
+                ) : <span className="text-[13px] text-ink-soft">{t('Not sent to the patient yet')}</span>}
+              </div>
             </li>
           ))}
         </ul>
@@ -112,7 +147,39 @@ const READINGS = [
   ['bloodSugar', (d) => d.bloodSugar && t('Sugar {n} mg/dL', { n: d.bloodSugar }), (d) => d.bloodSugar >= 200 || d.bloodSugar < 70],
 ];
 
-function ExamItem({ v, labs }) {
+function SendRecordAction({ record, staff, account, onSend }) {
+  const sync = useSync();
+  const [busy, setBusy] = useState(false);
+  const d = record.data;
+  const linked = account?.status === 'linked';
+  const send = async () => {
+    setBusy(true);
+    try { await onSend(record); } finally { setBusy(false); }
+  };
+  if (d.sentToPatientAt) {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="ghost" disabled className="border-pine/40 text-pine"><CheckCircle2 size={14} /> {t('Sent')}</Button>
+        <span className="text-[13px] text-ink-soft">{t('Sent to the patient on {date}', { date: formatDateTime(d.sentToPatientAt) })}{d.sentToPatientBy ? ` · ${d.sentToPatientBy}` : ''}</span>
+      </div>
+    );
+  }
+  if (!staff) return <p className="mt-2 text-[13px] text-ink-soft">{t('Not sent to the patient yet')}</p>;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Button size="sm" variant="electric" onClick={send} disabled={busy || !linked || sync.isOffline}>
+        <Send size={14} /> {busy ? t('Sending…') : t('Send to patient')}
+      </Button>
+      <span className="text-[13px] text-ink-soft">
+        {sync.isOffline ? t('Sending needs an internet connection.')
+          : !account ? '' : !linked ? t('The patient has not created an account yet.')
+            : record.localOnly || record.pendingCount > 0 ? t('It is synced first, then sent.') : t('Only the patient sees it, in their own account.')}
+      </span>
+    </div>
+  );
+}
+
+function ExamItem({ v, labs, staff, account, onSend }) {
   const d = v.data;
   const chips = READINGS.map(([k, text, bad]) => [k, text(d), bad(d)]).filter(([, text]) => text);
   return (
@@ -144,11 +211,12 @@ function ExamItem({ v, labs }) {
         {d.referredTo && <div>{t('Referred to {place}', { place: d.referredTo })}</div>}
         {d.followUpDate && <div>{t('Follow-up on {date}', { date: formatDate(d.followUpDate) })}</div>}
       </div>
+      <SendRecordAction record={v} staff={staff} account={account} onSend={onSend} />
     </li>
   );
 }
 
-function LabItem({ l }) {
+function LabItem({ l, staff, account, onSend }) {
   const d = l.data;
   const tone = d.flag === 'critical' ? 'lali' : d.flag === 'abnormal' ? 'marigold' : 'pine';
   return (
@@ -163,16 +231,13 @@ function LabItem({ l }) {
         {d.flag && <Badge tone={tone}>{t({ normal: 'Normal', abnormal: 'Abnormal', critical: 'Critical' }[d.flag])}</Badge>}
       </div>
       <p className="mt-1 text-sm text-ink-2"><b className="text-ink">{d.result}{d.unit ? ` ${d.unit}` : ''}</b>{d.referenceRange ? ` · ${t('normal')} ${d.referenceRange}` : ''}</p>
+      <SendRecordAction record={l} staff={staff} account={account} onSend={onSend} />
     </li>
   );
 }
 
 function ReportItem({ r, staff, account, onSend }) {
   const d = r.data;
-  const sync = useSync();
-  const [busy, setBusy] = useState(false);
-  const linked = account?.status === 'linked';
-  const send = async () => { setBusy(true); try { await onSend(r); } finally { setBusy(false); } };
   const rows = [['Laboratory results', d.labResults], ['Report summary', d.summary], ['Diagnosis / assessment', d.diagnosis],
     ['Medicines', d.medicines], ['Treatment instructions', d.instructions]].filter(([, v]) => v);
   return (
@@ -190,20 +255,7 @@ function ReportItem({ r, staff, account, onSend }) {
         {rows.map(([k, v]) => <div key={k}><dt className="inline font-semibold text-ink">{t(k)}: </dt><dd className="inline whitespace-pre-line text-ink-2">{v}</dd></div>)}
         {d.followUpDate && <div><dt className="inline font-semibold text-ink">{t('Follow-up date')}: </dt><dd className="inline">{formatDate(d.followUpDate)}</dd></div>}
       </dl>
-      {d.sentToPatientAt ? (
-        <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-pine"><Send size={13} /> {t('Sent to the patient on {date}', { date: formatDateTime(d.sentToPatientAt) })}{d.sentToPatientBy ? ` · ${d.sentToPatientBy}` : ''}</p>
-      ) : staff ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={send} disabled={busy || !linked || sync.isOffline || r.localOnly || r.pendingCount > 0}>
-            <Send size={14} /> {busy ? t('Sending…') : t('Send to patient')}
-          </Button>
-          <span className="text-[13px] text-ink-soft">
-            {r.localOnly || r.pendingCount > 0 ? t('Sync the report first.')
-              : sync.isOffline ? t('Sending needs an internet connection.')
-                : !account ? '' : !linked ? t('The patient has not created an account yet.') : t('Only the patient sees it, in their own account.')}
-          </span>
-        </div>
-      ) : <p className="mt-1.5 text-[13px] text-ink-soft">{t('Not sent to the patient yet')}</p>}
+      <SendRecordAction record={r} staff={staff} account={account} onSend={onSend} />
     </li>
   );
 }
@@ -224,10 +276,34 @@ export function PatientDetail() {
   const [form, setForm] = useState(null);
   const [account, reloadAccount] = useAccountStatus(patient);
   const justCreated = useLocation().state?.created;
-  const sendReport = async (r) => {
+  const navigate = useNavigate();
+  const deletePatient = async () => {
+    if (!window.confirm(t('Delete {name}? The patient and their examinations, reports and follow-ups will no longer appear in the app.', { name: patient.data.name }))) return;
     try {
-      await api.sendReport(r.id);
-      toast(t('Report sent. The patient sees it in their account after their next sync.'));
+      // Registrations linked as the same person are removed together with this one.
+      for (const r of [patient, ...linked]) await saveRecord({ entity: 'patient', id: r.id, ward: r.ward, op: 'DELETE', changes: {} });
+      sync.schedule(300);
+      toast(t('Patient deleted.'), sync.isOffline ? 'pending' : 'ok');
+      navigate('/patients');
+    } catch (e) {
+      toast(tMsg(e.message), 'bad');
+    }
+  };
+  const sendRecord = async (r) => {
+    try {
+      // A record written moments ago must reach the server before it can be sent.
+      for (let i = 0; i < 2; i++) {
+        const fresh = await db.records.get(r.id);
+        if (!fresh?.localOnly && !fresh?.pendingCount) break;
+        await sync.syncNow();
+      }
+      const synced = await db.records.get(r.id);
+      if (synced?.localOnly || synced?.pendingCount) {
+        toast(t('The record could not be synced yet. Try again in a moment.'), 'bad');
+        return;
+      }
+      await api.sendRecord(r.id);
+      toast(t('Sent to the patient. They can view it after their next sync.'));
       sync.syncNow();
     } catch (e) {
       toast(e.offline ? t('Sending needs an internet connection.') : tMsg(e.message), 'bad');
@@ -318,6 +394,7 @@ export function PatientDetail() {
           <Button onClick={() => setForm({ kind: 'visit', syncVitals: true })}><Stethoscope size={16} /> {t('New examination')}</Button>
           <Button variant="ghost" onClick={() => setForm({ kind: 'followup' })}><CalendarClock size={16} /> {t('Schedule follow-up')}</Button>
           {staff && <Button variant="electric" onClick={() => setForm({ kind: 'report' })}><FileText size={16} /> {t('Add report')}</Button>}
+          {staff && <Button variant="danger" onClick={deletePatient}><Trash2 size={16} /> {t('Delete patient')}</Button>}
         </div>
       </div>
 
@@ -375,8 +452,9 @@ export function PatientDetail() {
               </Empty>
             ) : (
               <ol className="px-5 pb-1.5">
-                {timeline.map(({ r }) => (r.entity === 'report' ? <ReportItem key={r.id} r={r} staff={staff} account={account} onSend={sendReport} />
-                  : r.entity === 'labresult' ? <LabItem key={r.id} l={r} /> : <ExamItem key={r.id} v={r} labs={labsByVisit.get(r.id)} />))}
+                {timeline.map(({ r }) => (r.entity === 'report' ? <ReportItem key={r.id} r={r} staff={staff} account={account} onSend={sendRecord} />
+                  : r.entity === 'labresult' ? <LabItem key={r.id} l={r} staff={staff} account={account} onSend={sendRecord} />
+                    : <ExamItem key={r.id} v={r} labs={labsByVisit.get(r.id)} staff={staff} account={account} onSend={sendRecord} />))}
               </ol>
             )}
           </Panel>
@@ -410,7 +488,7 @@ export function PatientDetail() {
           )}
           <FollowUps followups={followups} onSchedule={() => setForm({ kind: 'followup' })} onEdit={(r) => setForm({ kind: 'followup', record: r })} />
           <AccountPanel patient={patient} status={account} reload={reloadAccount} />
-          <Attachments recordId={patient.id} />
+          <Attachments recordId={patient.id} staff={staff} account={account} />
         </div>
       </div>
 

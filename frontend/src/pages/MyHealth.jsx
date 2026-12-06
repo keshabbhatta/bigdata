@@ -1,7 +1,7 @@
 // What a patient sees: her own record only, read-only, available offline.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarClock, AlertTriangle, ShieldCheck, KeyRound } from 'lucide-react';
+import { CalendarClock, AlertTriangle, ShieldCheck, KeyRound, Download, FileText, FlaskConical, Paperclip } from 'lucide-react';
 import { db } from '../offline/indexedDB.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -9,7 +9,7 @@ import { syncEngine } from '../offline/syncEngine.js';
 import { useSync } from '../context/SyncContext.jsx';
 import { gestationalWeeks, ANAEMIA_HB } from '../../../shared/schema.js';
 import { Badge, Button, Empty, Input, Panel, PanelHead, cx } from '../components/ui.jsx';
-import { daysFromToday, formatDate } from '../utils/format.js';
+import { bytes, daysFromToday, formatDate, formatDateTime } from '../utils/format.js';
 import { t, tMsg, num } from '../i18n/index.jsx';
 
 const DANGER_SIGNS = [
@@ -22,6 +22,75 @@ const DANGER_SIGNS = [
   'Severe pain in the belly',
   'Water breaks before labour',
 ];
+
+// Documents (lab report photos, PDFs) a doctor sent to this patient. They are kept on the
+// server, so they need a connection; the list refreshes after every sync.
+function SharedFiles() {
+  const sync = useSync();
+  const [files, setFiles] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  useEffect(() => {
+    if (sync.isOffline) return undefined;
+    let active = true;
+    api.myDocuments()
+      .then((r) => { if (active) { setFiles(r.attachments); setError(''); } })
+      .catch((e) => { if (active && !e.offline) setError(e.message); });
+    return () => { active = false; };
+  }, [sync.isOffline, sync.lastSyncAt]);
+
+  const fetchFile = async (file, action) => {
+    setBusy(`${action}:${file.id}`);
+    setError('');
+    try {
+      const url = URL.createObjectURL(await api.download(file.id));
+      if (action === 'open') {
+        window.open(url, '_blank');
+      } else {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.filename;
+        document.body.append(link);
+        link.click();
+        link.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      setError(e.offline ? t('Documents need an internet connection.') : e.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  if (!files?.length && !error) return null;
+  return (
+    <Panel className="border-sky/30">
+      <PanelHead title={t('Documents from your doctor')} hint={files ? t('{n} files', { n: files.length }) : ''} />
+      {error && <p role="alert" className="mx-5 mt-3 rounded-md bg-lali-wash px-3 py-2 text-sm text-lali-deep">{tMsg(error)}</p>}
+      <ul>
+        {(files || []).map((file) => (
+          <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-soft px-5 py-3 first:border-t-0">
+            <Paperclip size={16} className="flex-none text-sky" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-semibold">{file.filename}</div>
+              <div className="text-[13px] text-ink-soft">
+                {bytes(file.size_bytes)} · {t('Sent on {date}', { date: formatDateTime(file.sent_to_patient_at) })}{file.sent_to_patient_by ? ` · ${file.sent_to_patient_by}` : ''}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="ghost" onClick={() => fetchFile(file, 'open')} disabled={Boolean(busy)}>
+                <FileText size={14} /> {busy === `open:${file.id}` ? t('Opening…') : t('View')}
+              </Button>
+              <Button size="sm" onClick={() => fetchFile(file, 'download')} disabled={Boolean(busy)}>
+                <Download size={14} /> {busy === `download:${file.id}` ? t('Downloading…') : t('Download')}
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
 
 function trimester(w) {
   if (w == null) return '';
@@ -81,7 +150,7 @@ export function MyHealth() {
   const data = useLiveQuery(async () => {
     if (!user.patientId) return { me: null };
     const all = await db.records.toArray();
-    const me = all.find((r) => r.entity === 'patient' && r.id === user.patientId);
+    const me = all.find((r) => r.entity === 'patient' && r.id === user.patientId && !r.deleted);
     if (!me) return { me: null };
     // Registrations the health post confirmed as the same person: their history is yours too.
     const group = new Set([me.id, ...all.filter((r) => r.entity === 'patient' && r.data.mergedInto === me.id).map((r) => r.id)]);
@@ -91,6 +160,7 @@ export function MyHealth() {
       pregnancy: mine.filter((r) => r.entity === 'pregnancy').sort((a, b) => (b.data.lmp || '').localeCompare(a.data.lmp || ''))[0],
       visits: mine.filter((r) => r.entity === 'visit').sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')),
       reports: mine.filter((r) => r.entity === 'report').sort((a, b) => (b.data.reportDate || '').localeCompare(a.data.reportDate || '')),
+      labResults: mine.filter((r) => r.entity === 'labresult').sort((a, b) => (b.data.resultDate || '').localeCompare(a.data.resultDate || '')),
       followups: mine.filter((r) => r.entity === 'followup' && (r.data.status || 'scheduled') === 'scheduled' && daysFromToday(r.data.date) >= 0)
         .sort((a, b) => (a.data.date || '').localeCompare(b.data.date || '')),
     };
@@ -191,21 +261,38 @@ export function MyHealth() {
             </Panel>
           )}
 
-          {data.reports?.length > 0 && (
+          {(data.reports?.length > 0 || data.labResults?.length > 0) && (
             <Panel className="border-sky/30">
-              <PanelHead title={t('From your doctor')} hint={formatDate(data.reports[0].data.reportDate)} />
-              <div className="flex flex-col gap-2.5 px-5 py-4 text-[15px]">
-                {data.reports[0].data.severity === 'critical' || data.reports[0].data.severity === 'urgent' ? (
-                  <p className="rounded-lg bg-lali-wash px-3.5 py-2.5 font-semibold text-lali-deep">{t('Your doctor wants to see you soon. Please go to the health post or hospital as soon as possible.')}</p>
-                ) : null}
-                {[['Report summary', 'summary'], ['Medicines', 'medicines'], ['What to do', 'instructions']].map(([label, k]) => data.reports[0].data[k] && (
-                  <div key={k}><b className="block text-ink">{t(label)}</b><span className="whitespace-pre-line text-ink-2">{data.reports[0].data[k]}</span></div>
+              <PanelHead title={t('From your doctor')} hint={t('{n} reports and lab results', { n: data.reports.length + data.labResults.length })} />
+              <div className="flex flex-col gap-4 px-5 py-4 text-[15px]">
+                {data.reports.map((report) => (
+                  <article key={report.id} className="border-b border-line-soft pb-4 last:border-b-0 last:pb-0">
+                    <h3 className="flex items-center gap-1.5 font-semibold"><FileText size={16} className="text-sky" /> {t('Doctor\'s report')} · {formatDate(report.data.reportDate)}</h3>
+                    {(report.data.severity === 'critical' || report.data.severity === 'urgent') && (
+                      <p className="mt-2 rounded-lg bg-lali-wash px-3.5 py-2.5 font-semibold text-lali-deep">{t('Your doctor wants to see you soon. Please go to the health post or hospital as soon as possible.')}</p>
+                    )}
+                    <div className="mt-2 flex flex-col gap-2">
+                      {[['Laboratory results', 'labResults'], ['Report summary', 'summary'], ['Diagnosis / assessment', 'diagnosis'], ['Medicines', 'medicines'], ['What to do', 'instructions']].map(([label, key]) => report.data[key] && (
+                        <div key={key}><b className="block text-ink">{t(label)}</b><span className="whitespace-pre-line text-ink-2">{report.data[key]}</span></div>
+                      ))}
+                      {report.data.followUpDate && <p><b>{t('Next check-up')}:</b> {formatDate(report.data.followUpDate)}</p>}
+                      {report.createdByName && <p className="text-[13px] text-ink-soft">{report.createdByName}</p>}
+                    </div>
+                  </article>
                 ))}
-                {data.reports[0].data.followUpDate && <p><b>{t('Next check-up')}:</b> {formatDate(data.reports[0].data.followUpDate)}</p>}
-                {data.reports[0].createdByName && <p className="text-[13px] text-ink-soft">{data.reports[0].createdByName}</p>}
+                {data.labResults.map((lab) => (
+                  <article key={lab.id} className="border-b border-line-soft pb-4 last:border-b-0 last:pb-0">
+                    <h3 className="flex items-center gap-1.5 font-semibold text-sky"><FlaskConical size={16} /> {t('Lab result')}: {lab.data.testName}</h3>
+                    <p className="mt-1 text-sm text-ink-soft">{formatDate(lab.data.resultDate)}{lab.data.labName ? ` · ${lab.data.labName}` : ''}{lab.data.sampleId ? ` · ${t('Sample')} #${lab.data.sampleId}` : ''}</p>
+                    <p className="mt-1 text-ink-2"><b>{lab.data.result}{lab.data.unit ? ` ${lab.data.unit}` : ''}</b>{lab.data.referenceRange ? ` · ${t('normal')} ${lab.data.referenceRange}` : ''}</p>
+                    {lab.data.flag && <Badge className="mt-1" tone={lab.data.flag === 'critical' ? 'lali' : lab.data.flag === 'abnormal' ? 'marigold' : 'pine'}>{t({ normal: 'Normal', abnormal: 'Abnormal', critical: 'Critical' }[lab.data.flag])}</Badge>}
+                  </article>
+                ))}
               </div>
             </Panel>
           )}
+
+          <SharedFiles />
 
           {data.followups?.length > 0 && (
             <Panel className="border-pine/30">

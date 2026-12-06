@@ -4,9 +4,29 @@
 import { query } from '../database/pool.js';
 import { canAccessWard, audit } from '../middleware/auth.js';
 import { putObject, getObject } from '../services/storageService.js';
+import { canonicalPatientId, patientGroup } from '../services/syncService.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
+// The patient's own record and the registrations linked to it as the same person.
+async function patientGroupOf(user) {
+  if (user.role !== 'patient' || !user.patientId) return [];
+  return patientGroup({ query }, await canonicalPatientId({ query }, user.patientId));
+}
+
+// Staff: any record in their wards. Patients: only their own records; which documents
+// of those they may see is checked per document (only the ones a doctor sent them).
+async function accessibleRecord(user, recordId) {
+  const record = (await query('SELECT id, entity, ward, data FROM records WHERE id = $1 AND NOT deleted', [recordId])).rows[0];
+  if (!record) return null;
+  if (user.role !== 'patient') return canAccessWard(user, record.ward) ? record : null;
+  const group = await patientGroupOf(user);
+  return group.includes(record.id) || group.includes(record.data?.patientId) ? record : null;
+}
+
+const COLUMNS = `a.id, a.record_id, a.filename, a.content_type, a.size_bytes, a.storage, a.created_at,
+  a.sent_to_patient_at, a.sent_to_patient_by, u.full_name AS uploaded_by`;
 
 export async function upload(req, res) {
   const { recordId, filename, contentType, dataBase64 } = req.body || {};
@@ -30,21 +50,40 @@ export async function upload(req, res) {
 }
 
 export async function listForRecord(req, res) {
-  const rec = (await query('SELECT ward FROM records WHERE id = $1', [req.params.recordId])).rows[0];
-  if (!rec || !canAccessWard(req.user, rec.ward)) return res.status(404).json({ error: 'Record not found.' });
+  if (!await accessibleRecord(req.user, req.params.recordId)) return res.status(404).json({ error: 'Record not found.' });
   const { rows } = await query(
-    `SELECT a.id, a.filename, a.content_type, a.size_bytes, a.storage, a.created_at, u.full_name AS uploaded_by
-     FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.record_id = $1 ORDER BY a.created_at DESC`,
-    [req.params.recordId],
+    `SELECT ${COLUMNS}
+     FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by
+     WHERE a.record_id = $1 AND ($2 OR a.sent_to_patient_at IS NOT NULL) ORDER BY a.created_at DESC`,
+    [req.params.recordId, req.user.role !== 'patient'],
+  );
+  res.json({ attachments: rows });
+}
+
+/** Every document a doctor sent to this patient, under any of their records. */
+export async function mine(req, res) {
+  const group = await patientGroupOf(req.user);
+  if (!group.length) return res.json({ attachments: [] });
+  const { rows } = await query(
+    `SELECT ${COLUMNS}
+     FROM attachments a
+     JOIN records r ON r.id = a.record_id AND NOT r.deleted
+     LEFT JOIN users u ON u.id = a.uploaded_by
+     WHERE a.sent_to_patient_at IS NOT NULL
+       AND (r.id = ANY($1::uuid[]) OR r.data->>'patientId' = ANY($2::text[]))
+     ORDER BY a.sent_to_patient_at DESC`,
+    [group, group],
   );
   res.json({ attachments: rows });
 }
 
 export async function download(req, res) {
   const a = (await query('SELECT * FROM attachments WHERE id = $1', [req.params.id])).rows[0];
-  if (!a || !canAccessWard(req.user, a.ward)) return res.status(404).json({ error: 'File not found.' });
+  if (!a || (req.user.role === 'patient' && !a.sent_to_patient_at) || !await accessibleRecord(req.user, a.record_id)) {
+    return res.status(404).json({ error: 'File not found.' });
+  }
   const buf = await getObject('attachments', a.object_key);
   res.setHeader('Content-Type', a.content_type || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `inline; filename="${a.filename}"`);
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${a.filename}"`);
   res.send(buf);
 }

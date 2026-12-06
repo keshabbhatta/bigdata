@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import express from 'express';
 import { requireAuth, requireRole, trackDevice, staffOrWorker, forgetUser, canAccessWard } from '../middleware/auth.js';
-import { accountStatus, issueLinkCode, redeemLinkCode, sendReportToPatient } from '../services/accountLinkService.js';
+import { accountStatus, issueLinkCode, redeemLinkCode, sendRecordToPatient, sendAttachmentToPatient } from '../services/accountLinkService.js';
 import { verifyWebhook, validSignature, applyWhatsAppStatuses } from '../services/messageService.js';
 import { remindersFor } from '../services/reminderService.js';
 import { query } from '../database/pool.js';
@@ -68,8 +68,9 @@ api.get('/patients/:id', staffOrWorker, h(patients.getPatient));
 api.put('/patients/:id', staffOrWorker, h(patients.updatePatient));
 // Does the patient have their own account? Create a code to link it.
 api.get('/patients/:id/account', staffOrWorker, h(async (req, res) => res.json(await accountStatus(req.user, req.params.id))));
-// A doctor sends a report to the patient's own account (only when one is linked).
-api.post('/reports/:id/send', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await sendReportToPatient(req.user, req.params.id, req.ip))));
+// A doctor shares an examination, lab result or report with the patient's own account.
+api.post('/records/:id/send', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await sendRecordToPatient(req.user, req.params.id, req.ip))));
+api.post('/reports/:id/send', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await sendRecordToPatient(req.user, req.params.id, req.ip))));
 api.post('/patients/:id/link-code', staffOrWorker, h(async (req, res) => res.status(201).json(await issueLinkCode(req.user, req.params.id, req.body || {}, req.ip))));
 // Reminder status of follow-ups (only follow-ups this user may see).
 api.get('/followups/reminders', staffOrWorker, h(async (req, res) => {
@@ -99,8 +100,11 @@ api.get('/reference/indicators', staffOrWorker, h(async (_req, res) => res.json(
 api.get('/reference/facilities', staffOrWorker, h(async (req, res) => res.json(await reference.facilities({ districtId: req.query.district, q: req.query.q || '' }))));
 
 api.post('/attachments', staffOrWorker, express.json({ limit: '8mb' }), h(attachments.upload));
-api.get('/attachments/:id', staffOrWorker, h(attachments.download));
-api.get('/records/:recordId/attachments', staffOrWorker, h(attachments.listForRecord));
+// Patients: only the documents a doctor sent them.
+api.get('/me/documents', h(attachments.mine));
+api.post('/attachments/:id/send', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await sendAttachmentToPatient(req.user, req.params.id, req.ip))));
+api.get('/attachments/:id', h(attachments.download));
+api.get('/records/:recordId/attachments', h(attachments.listForRecord));
 
 const adminOnly = requireRole('admin');
 const staff = requireRole('admin', 'supervisor');

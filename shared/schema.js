@@ -102,6 +102,8 @@ export const ENTITIES = {
       // Written only by the server when a doctor resolves a conflict: this examination
       // holds the readings the doctor confirmed (the patient's verified record).
       verifiesConflictId: { type: 'string', label: 'Verified by doctor' },
+      sentToPatientAt: { type: 'string', label: 'Sent to the patient' },
+      sentToPatientBy: { type: 'string', label: 'Sent by' },
     },
     clinical: [],
   },
@@ -124,7 +126,7 @@ export const ENTITIES = {
       instructions: { type: 'string', label: 'Treatment instructions' },
       followUpDate: { type: 'date', label: 'Follow-up date' },
       severity: { type: 'enum', values: ['', 'normal', 'attention', 'urgent', 'critical'], label: 'Doctor assessment' },
-      // Set only by the server when a doctor sends the report to the patient's own account.
+      // Set only by the server when a doctor shares this record with the patient's account.
       sentToPatientAt: { type: 'string', label: 'Sent to the patient' },
       sentToPatientBy: { type: 'string', label: 'Sent by' },
     },
@@ -168,6 +170,8 @@ export const ENTITIES = {
       flag: { type: 'enum', values: ['', 'normal', 'abnormal', 'critical'], label: 'Result flag' },
       labName: { type: 'string', label: 'Laboratory' },
       resultDate: { type: 'date', required: true, label: 'Result date' },
+      sentToPatientAt: { type: 'string', label: 'Sent to the patient' },
+      sentToPatientBy: { type: 'string', label: 'Sent by' },
     },
     clinical: [],
   },

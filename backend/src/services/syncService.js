@@ -69,7 +69,11 @@ export async function processEvent(rawEvent, user, deviceId) {
   if (event.entity === 'patient' && event.changes && 'mergedInto' in event.changes && !STAFF.includes(user.role)) {
     return reject(base, 'Only a doctor can confirm that two registrations are the same person');
   }
-  // A report reaches the patient only through the server's "send to patient" action (it checks the account).
+  // Removing a patient (and with it their history from every list) is a doctor's decision.
+  if (event.entity === 'patient' && event.op === 'DELETE' && !STAFF.includes(user.role)) {
+    return reject(base, 'Only a doctor can remove a patient');
+  }
+  // Shared records are marked only by the server's "send to patient" action.
   if (event.changes && ('sentToPatientAt' in event.changes || 'sentToPatientBy' in event.changes) && deviceId !== 'server') {
     return reject(base, 'A report is sent to the patient from the patient page, not from a phone');
   }
@@ -515,8 +519,8 @@ export async function pushEvents(events, user, deviceId) {
 
 /** Pull every record (in the user's wards) that changed after `since`. */
 // Bump when the rules of what an account may see change: every phone downloads again once.
-// v2: patients get only the reports a doctor sent them.
-const SCOPE_RULES = 2;
+// v3: patients get only reports and lab results a doctor sent them.
+const SCOPE_RULES = 3;
 
 export async function pullChanges(user, deviceId, since = 0, limit = 300) {
   // A patient sees their own record and everything recorded for them, also under
@@ -535,8 +539,8 @@ export async function pullChanges(user, deviceId, since = 0, limit = 300) {
      FROM records r LEFT JOIN users u ON u.id = r.created_by
      WHERE r.server_seq > $1 AND ($2::text[] IS NULL OR r.ward LIKE ANY($2))
        AND ($4::uuid[] IS NULL OR r.id = ANY($4::uuid[]) OR r.data->>'patientId' = ANY($4::text[]))
-       -- Patients get a doctor's report only once the doctor has sent it to them.
-       AND ($4::uuid[] IS NULL OR r.entity <> 'report' OR coalesce(r.data->>'sentToPatientAt', '') <> '')
+       -- Patients get reports and lab results only once a doctor has sent them.
+       AND ($4::uuid[] IS NULL OR r.entity NOT IN ('report', 'labresult') OR coalesce(r.data->>'sentToPatientAt', '') <> '')
      ORDER BY r.server_seq ASC LIMIT $3`,
     [Number(since) || 0, wards, cappedLimit + 1, own],
   );
