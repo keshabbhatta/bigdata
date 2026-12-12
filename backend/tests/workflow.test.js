@@ -164,10 +164,22 @@ test('account codes are single-use and a record has one account', async () => {
   assert.equal((await call(`/patients/${s.kunal.id}/account`, { token: s.kunalToken })).status, 403);
 });
 
-test('guessing codes is stopped after 5 wrong tries', async () => {
+test('no lockout: after many wrong codes the right code still connects at once; guessing is slowed', async () => {
   const t = await patientAccount();
   for (let i = 0; i < 5; i += 1) assert.equal((await call('/auth/me/link', { token: t, body: { code: '1234567' + i } })).status, 400);
-  assert.equal((await call('/auth/me/link', { token: t, body: { code: '12345678' } })).status, 429);
+  // A 6th wrong code is still just "wrong" (never "wait 15 minutes"), but answered slowly.
+  const started = Date.now();
+  assert.equal((await call('/auth/me/link', { token: t, body: { code: '12345678' } })).status, 400);
+  assert.ok(Date.now() - started >= 2500, 'wrong codes after 5 tries are answered slowly');
+  // The real code from the health worker works straight away.
+  const patient = rec();
+  const a = device('sita', s.sita);
+  assert.equal((await a.push([a.event('patient', patient, 'CREATE', { name: `Mina ${letters()}`, age: 26, sex: 'female', village: 'Bhimtar' })])).results[0].status, 'applied');
+  const issued = await call(`/patients/${patient.id}/link-code`, { token: s.sita, body: {} });
+  const started2 = Date.now();
+  const ok = await call('/auth/me/link', { token: t, body: { code: issued.code } });
+  assert.equal(ok.status, 200, ok.error);
+  assert.ok(Date.now() - started2 < 2500, 'the right code is never slowed down');
 });
 
 test('follow-up reminders: sent once when scheduled and once the day before, never twice', async () => {

@@ -6,7 +6,9 @@
 // agreed to messages, it is also sent to the phone number in the record.
 //   - 8 random digits, only a keyed hash is stored, valid for 7 days, used once
 //   - a new code replaces any earlier one
-//   - 5 wrong codes in 15 minutes lock the account's attempts for a while
+//   - the right code always works at once; there is no lockout. After 5 wrong codes in
+//     15 minutes, each further wrong code is answered only after a few seconds, so a
+//     person barely notices but guessing codes automatically becomes far too slow
 //   - a record can belong to one patient account only
 // After linking, the patient sees everything recorded for them, including what was
 // recorded before the account existed and under registrations linked as the same person.
@@ -21,6 +23,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const VALID_DAYS = 7;
 const MAX_FAILURES = 5;
 const WINDOW_MIN = 15;
+const SLOW_ANSWER_MS = 3000;
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const hashCode = (code) => crypto.createHmac('sha256', `${config.jwtSecret}:patient-link`).update(code).digest('hex');
@@ -140,16 +143,16 @@ export async function sendAttachmentToPatient(user, attachmentId, ip) {
 /** The patient enters the code in their own account. */
 export async function redeemLinkCode(user, rawCode, ip) {
   if (user.role !== 'patient') throw fail(403, 'Only a patient account can be linked to a health record.');
-  const failures = (await query(
-    `SELECT count(*)::int AS n FROM link_attempts WHERE user_id = $1 AND NOT ok AND at > now() - interval '${WINDOW_MIN} minutes'`,
-    [user.id],
-  )).rows[0].n;
-  if (failures >= MAX_FAILURES) throw fail(429, `Too many wrong codes. Wait ${WINDOW_MIN} minutes and try again.`);
-
   const code = String(rawCode || '').replace(/\D/g, '');
   const wrong = async () => {
     await query('INSERT INTO link_attempts (user_id, ok) VALUES ($1, FALSE)', [user.id]);
     await audit(user, 'patient.link_failed', null, null, ip);
+    // No lockout: many wrong codes only make each wrong answer slower.
+    const failures = (await query(
+      `SELECT count(*)::int AS n FROM link_attempts WHERE user_id = $1 AND NOT ok AND at > now() - interval '${WINDOW_MIN} minutes'`,
+      [user.id],
+    )).rows[0].n;
+    if (failures > MAX_FAILURES) await new Promise((r) => setTimeout(r, SLOW_ANSWER_MS));
     return fail(400, 'This code is not right or has expired. Check it, or ask your health worker for a new code.');
   };
   if (code.length !== 8) throw await wrong();
