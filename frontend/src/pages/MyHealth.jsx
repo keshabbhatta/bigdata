@@ -339,9 +339,7 @@ export function MyHealth() {
             </div>
           </div>
         </section>
-      ) : (
-        <Panel className="mb-5"><Empty title={t('No active pregnancy recorded')}>{t('Your visits and readings are shown below.')}</Empty></Panel>
-      )}
+      ) : null /* No pregnancy: nothing to show here (most patients are not pregnant). */}
 
       <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
         <div className="flex flex-col gap-5">

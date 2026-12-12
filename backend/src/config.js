@@ -54,7 +54,10 @@ export const config = {
 
   // Where uploaded documents (attachments, lab reports) are kept: 'database' (PostgreSQL),
   // or empty for MinIO when MINIO_ENDPOINT is set and local disk otherwise.
-  storageBackend: (process.env.STORAGE_BACKEND || '').trim().toLowerCase(),
+  // On Render (which sets RENDER=true) the disk is wiped on every restart and deploy, so
+  // without MinIO files would be lost: there the database is the default.
+  storageBackend: (process.env.STORAGE_BACKEND
+    || (process.env.RENDER && !process.env.MINIO_ENDPOINT ? 'database' : '')).trim().toLowerCase(),
 
   autoFailover: process.env.AUTO_FAILOVER === 'true',
   // Self-registered accounts with these roles can sign in without approval.

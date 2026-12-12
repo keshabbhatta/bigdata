@@ -18,6 +18,7 @@ import { canAccessWard, audit } from '../middleware/auth.js';
 import { config } from '../config.js';
 import { canonicalPatientId, patientGroup, writeInTransaction } from './syncService.js';
 import { sendPatientMessage, channels, normalizeNepalMobile } from './messageService.js';
+import { getObject } from './storageService.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_DAYS = 7;
@@ -131,6 +132,9 @@ export async function sendAttachmentToPatient(user, attachmentId, ip) {
   const p = await patientInScope(user, a.entity === 'patient' ? a.record_id : a.data?.patientId);
   const account = await linkedAccount(await patientGroup(pool, p.id));
   if (!account) throw fail(409, 'This patient has not created an account yet. Give them an account code first; the document can be sent once their account is linked.');
+  // Never send a document whose file can no longer be opened (e.g. lost from a wiped disk).
+  const stored = (await query('SELECT object_key, storage FROM attachments WHERE id = $1', [a.id])).rows[0];
+  await getObject('attachments', stored.object_key, stored.storage);
   const by = user.name || user.username;
   const { rows } = await query(
     'UPDATE attachments SET sent_to_patient_at = now(), sent_to_patient_by = $2 WHERE id = $1 RETURNING sent_to_patient_at',

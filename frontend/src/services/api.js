@@ -160,9 +160,6 @@ export const api = {
   openMyLabReport: (id) => request(`/me/lab-reports/${id}`),
   /** The report file as a Blob (with the sign-in header: files are never at a public address). */
   labReportFile: (id, { mine = false, download = false } = {}) => fetchBlob(`${mine ? '/me' : ''}/lab-reports/${id}/file${download ? '?download=1' : ''}`),
-  async download(id) {
-    const res = await fetch(`${BASE}/api/attachments/${id}`, { headers: { Authorization: `Bearer ${token}` } });
-    if (!res.ok) throw new ApiError(res.status, 'Download failed');
-    return res.blob();
-  },
+  /** A document as a Blob; a failure carries the server's reason (e.g. the file is no longer stored). */
+  download: (id) => fetchBlob(`/attachments/${id}`),
 };

@@ -333,6 +333,26 @@ test('lab reports: only a doctor deletes; a sent report disappears from the pati
   assert.equal((await query("SELECT count(*)::int AS n FROM audit_log WHERE action = 'lab_report.delete' AND target = $1", [s.report.id])).rows[0].n, 1);
 });
 
+test('a document whose file was lost from storage is not sent, and says why', async () => {
+  const up = await call('/attachments', { token: s.doc, body: { recordId: s.bishnu, filename: 'lost.pdf', contentType: 'application/pdf', dataBase64: s.pdf.toString('base64') } });
+  assert.equal(up.status, 201, up.error);
+  const a = (await query('SELECT object_key, storage FROM attachments WHERE id = $1', [up.id])).rows[0];
+  // Simulate a server whose disk was wiped (Render's free plan) or a lost object.
+  if (a.storage === 'database') await query("DELETE FROM stored_objects WHERE bucket = 'attachments' AND key = $1", [a.object_key]);
+  else {
+    const fs = await import('node:fs/promises');
+    const path = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    await fs.rm(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'storage', 'attachments', a.object_key), { force: true });
+  }
+  const send = await call(`/attachments/${up.id}/send`, { token: s.doc, body: {} });
+  assert.equal(send.status, 410);
+  assert.match(send.error, /no longer in storage/);
+  assert.equal((await call(`/attachments/${up.id}`, { token: s.doc })).status, 410);
+  assert.ok(!(await call('/me/documents', { token: s.bishnuToken })).attachments.some((x) => x.id === up.id), 'the patient never gets a broken document');
+  assert.equal((await call(`/attachments/${up.id}`, { token: s.doc, method: 'DELETE' })).status, 200, 'and it can still be deleted');
+});
+
 test('root cause regression:"Documents from your doctor" loads for a linked patient', async () => {
   const r = await call('/me/documents', { token: s.bishnuToken });
   assert.equal(r.status, 200, r.error);
