@@ -13,6 +13,7 @@ import { VisitHistory } from './pages/VisitHistory.jsx';
 import { SyncStatus } from './pages/SyncStatus.jsx';
 import { Conflicts } from './pages/Conflicts.jsx';
 import { MyHealth } from './pages/MyHealth.jsx';
+import { LabReports } from './pages/LabReports.jsx';
 
 // Charts and the admin screen are loaded on demand to keep the first download small.
 // Analytics is not part of the offline copy (it needs the server for its numbers). If it is
@@ -64,6 +65,7 @@ export default function App() {
                   <Route path="sync" element={<SyncStatus />} />
                   <Route path="conflicts" element={<NotPatient><Conflicts /></NotPatient>} />
                   <Route path="analytics" element={<NotPatient><Analytics /></NotPatient>} />
+                  <Route path="lab-reports" element={<StaffOnly><LabReports /></StaffOnly>} />
                   <Route path="admin" element={<StaffOnly><Admin /></StaffOnly>} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Route>

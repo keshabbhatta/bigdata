@@ -11,7 +11,9 @@
 | `conflicts` | Clinical readings that disagree | `observations` holds every concurrent value with its author; one open conflict per record+field (partial unique index) |
 | `outbox` | Events waiting to go to Kafka | written in the same transaction as the record change |
 | `audit_log` | Sign-ins, resolutions, failovers, backups | |
-| `attachments` | Metadata of files stored in MinIO | the file itself is in object storage |
+| `attachments` | Metadata of files stored in MinIO | the file itself is in object storage; `sent_to_patient_at/by` mark documents a doctor shared (migration 012) |
+| `lab_reports` | Lab reports a doctor uploads for a patient and sends to the patient's account | status `uploaded → sent → viewed → downloaded` (forward only, each time kept); `doctor_id`, `health_worker_id`, `sent_by` reference `users`; the file is in the private `lab-reports` bucket (migration 013) |
+| `stored_objects` | File contents when `STORAGE_BACKEND=database` | for hosts without MinIO whose disk is wiped on restart (Render free plan) |
 | `app_settings` | Sync mode (safe / naive) | |
 | `an_*` | Results of Spark jobs | daily visits, village stats, monthly registrations, follow-up completion, stream counts, job runs |
 

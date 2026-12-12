@@ -26,7 +26,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const hashCode = (code) => crypto.createHmac('sha256', `${config.jwtSecret}:patient-link`).update(code).digest('hex');
 const pool = { query };
 
-async function patientInScope(user, patientId) {
+export async function patientInScope(user, patientId) {
   if (!UUID_RE.test(String(patientId || ''))) throw fail(404, 'Patient not found.');
   const id = await canonicalPatientId(pool, patientId);
   const p = (await query("SELECT id, ward, data FROM records WHERE id = $1 AND entity = 'patient' AND NOT deleted", [id])).rows[0];
@@ -35,7 +35,7 @@ async function patientInScope(user, patientId) {
   return p;
 }
 
-async function linkedAccount(patientIds) {
+export async function linkedAccount(patientIds) {
   return (await query(
     "SELECT id, full_name, created_at FROM users WHERE role = 'patient' AND active AND patient_id = ANY($1::uuid[]) ORDER BY id LIMIT 1",
     [patientIds],

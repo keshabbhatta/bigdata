@@ -65,6 +65,43 @@ export async function request(path, { method, body, compress = false, auth = tru
   return json;
 }
 
+/** Download a protected file as a Blob. Errors carry the server's message. */
+async function fetchBlob(path) {
+  let res;
+  try {
+    res = await fetch(`${BASE}/api${path}`, { headers: { Authorization: `Bearer ${token}`, 'X-Device-Id': deviceId } });
+  } catch {
+    throw new OfflineError('Server not reachable');
+  }
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, json.error || `Download failed (${res.status})`);
+  }
+  try { return await res.blob(); } catch { throw new OfflineError('Connection dropped'); }
+}
+
+/** POST JSON with upload progress (fetch cannot report it). onProgress gets 0..1. */
+function uploadJson(path, body, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${BASE}/api${path}`);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.setRequestHeader('X-Device-Id', deviceId);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.timeout = 180000;
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+    xhr.onload = () => {
+      let json = {};
+      try { json = xhr.responseText ? JSON.parse(xhr.responseText) : {}; } catch { /* non-JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(json);
+      else reject(new ApiError(xhr.status, json.error || `Request failed (${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new OfflineError('Server not reachable'));
+    xhr.ontimeout = () => reject(new OfflineError('Connection too slow'));
+    xhr.send(JSON.stringify(body));
+  });
+}
+
 export const api = {
   login: (username, password) => request('/auth/login', { body: { username, password, deviceId }, auth: false }),
   googleLogin: (credential, signup, tab) => request('/auth/google', { body: { credential, signup, tab }, auth: false }),
@@ -110,6 +147,17 @@ export const api = {
   myDocuments: () => request('/me/documents'),
   sendAttachment: (id) => request(`/attachments/${id}/send`, { body: {} }),
   upload: (recordId, file, dataBase64) => request('/attachments', { body: { recordId, filename: file.name, contentType: file.type, dataBase64 } }),
+  // Lab reports. Doctors: upload for a patient, send to the patient, history with filters.
+  labReports: (filters = {}) => request(`/lab-reports?${new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString()}`),
+  patientLabReports: (patientId) => request(`/patients/${patientId}/lab-reports`),
+  patientHealthWorkers: (patientId) => request(`/patients/${patientId}/health-workers`, { timeout: 12000 }),
+  uploadLabReport: (patientId, body, onProgress) => uploadJson(`/patients/${patientId}/lab-reports`, body, onProgress),
+  sendLabReport: (id) => request(`/lab-reports/${id}/send`, { body: {} }),
+  // Patients: only their own reports that a doctor sent them.
+  myLabReports: () => request('/me/lab-reports'),
+  openMyLabReport: (id) => request(`/me/lab-reports/${id}`),
+  /** The report file as a Blob (with the sign-in header: files are never at a public address). */
+  labReportFile: (id, { mine = false, download = false } = {}) => fetchBlob(`${mine ? '/me' : ''}/lab-reports/${id}/file${download ? '?download=1' : ''}`),
   async download(id) {
     const res = await fetch(`${BASE}/api/attachments/${id}`, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) throw new ApiError(res.status, 'Download failed');

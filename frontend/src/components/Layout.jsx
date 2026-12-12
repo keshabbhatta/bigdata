@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Users, Baby, ClipboardList, RefreshCw, GitMerge, BarChart3, ShieldCheck, LogOut, HeartPulse, ChevronDown, Info, Trash2, Menu, X } from 'lucide-react';
+  LayoutDashboard, Users, Baby, ClipboardList, RefreshCw, GitMerge, BarChart3, ShieldCheck, LogOut, HeartPulse, ChevronDown, Info, Trash2, Menu, X, FlaskConical } from 'lucide-react';
 import { useAuth, isStaff, ROLE_NAMES } from '../context/AuthContext.jsx';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -247,6 +247,7 @@ export function Layout() {
       { to: '/patients', label: 'Patients', icon: Users },
       { to: '/maternal', label: 'Maternal health', icon: Baby },
       { to: '/visits', label: 'Visits', icon: ClipboardList },
+      ...(isStaff(user) ? [{ to: '/lab-reports', label: 'Lab reports', icon: FlaskConical }] : []),
       { to: '/analytics', label: 'Analytics', icon: BarChart3 },
       ...(isStaff(user) ? [{ to: '/admin', label: 'Admin', icon: ShieldCheck }] : []),
     ];
@@ -280,7 +281,7 @@ export function Layout() {
               </div>
               <SyncChip />
               {!patient && <ConflictBell />}
-              {!patient && <AlertsBell />}
+              <AlertsBell />
               <div className="hidden sm:block"><UserMenu /></div>
             </div>
           </div>

@@ -6,7 +6,7 @@
 // stays pinned at the top until the conflict is resolved.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, UserPlus, Stethoscope, Siren, FlaskConical, CheckCheck, GitMerge, Users2, CheckCircle2 } from 'lucide-react';
+import { Bell, UserPlus, Stethoscope, Siren, FlaskConical, CheckCheck, GitMerge, Users2, CheckCircle2, FileText } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -23,10 +23,12 @@ const KIND = {
   conflict: { icon: GitMerge, tone: 'text-lali' },
   duplicate: { icon: Users2, tone: 'text-marigold-deep' },
   resolved: { icon: CheckCircle2, tone: 'text-pine' },
+  lab_report: { icon: FileText, tone: 'text-sky' },
 };
 
 export function alertText(a) {
   const d = a.data || {};
+  if (a.kind === 'lab_report') return t('New lab report received: {title}. Tap to open it.', { title: d.title || t('Lab report') });
   const name = d.patientName || t('A patient');
   if (a.kind === 'assigned') return t('{name} was referred to you by {by}.', { name, by: d.by || t('a health worker') });
   if (a.kind === 'review') return t('Two examinations of {name} differ and need your review.', { name });
@@ -87,7 +89,8 @@ export function AlertsBell() {
       setState((s) => ({ ...s, unread: Math.max(0, s.unread - 1), alerts: s.alerts.map((x) => (x.id === a.id ? { ...x, read: true } : x)) }));
       api.readAlerts({ ids: [a.id] }).catch(() => {});
     }
-    if (a.conflictId) navigate(`/conflicts?focus=${a.conflictId}`);
+    if (a.kind === 'lab_report') navigate(`/?report=${encodeURIComponent(a.data?.reportId || '')}#documents`);
+    else if (a.conflictId) navigate(`/conflicts?focus=${a.conflictId}`);
     else if (a.patientId) navigate(`/patients/${a.patientId}#data`);
   };
   const readAll = async () => {
@@ -119,7 +122,9 @@ export function AlertsBell() {
           </div>
           {state.alerts.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-ink-soft">
-              {isStaff(user)
+              {user.role === 'patient'
+                ? t('No alerts yet. When your doctor sends you a lab report, you are told here.')
+                : isStaff(user)
                 ? t('No alerts yet. New patients referred to you, examinations to review, urgent cases and lab results appear here.')
                 : t('No alerts yet. When a doctor resolves a conflict in readings you recorded, you are told here.')}
             </p>

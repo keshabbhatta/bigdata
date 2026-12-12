@@ -52,6 +52,10 @@ export const config = {
     secretKey: process.env.MINIO_SECRET_KEY || 'minioadmin',
   },
 
+  // Where uploaded documents (attachments, lab reports) are kept: 'database' (PostgreSQL),
+  // or empty for MinIO when MINIO_ENDPOINT is set and local disk otherwise.
+  storageBackend: (process.env.STORAGE_BACKEND || '').trim().toLowerCase(),
+
   autoFailover: process.env.AUTO_FAILOVER === 'true',
   // Self-registered accounts with these roles can sign in without approval.
   autoApproveRoles: list(process.env.AUTO_APPROVE_ROLES ?? 'worker'),

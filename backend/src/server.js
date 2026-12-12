@@ -31,7 +31,8 @@ app.use(helmet({
       imgSrc: ["'self'", 'data:', 'blob:'],
       styleSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com'],
       scriptSrc: ["'self'", 'https://accounts.google.com'],
-      frameSrc: ['https://accounts.google.com'],
+      // blob: shows a lab report PDF the app downloaded (with the user's sign-in) in a preview.
+      frameSrc: ['https://accounts.google.com', 'blob:'],
       connectSrc: ["'self'", 'https://accounts.google.com'],
       workerSrc: ["'self'"],
       manifestSrc: ["'self'"],
@@ -53,7 +54,15 @@ app.use(cors({
 app.use(compression());
 // inflate:true lets the app send gzip-compressed sync batches (saves bandwidth on 2G).
 // Webhooks keep the exact bytes received, to check the sender's signature.
-app.use(express.json({ limit: '2mb', inflate: true, verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/api/webhooks/')) req.rawBody = buf; } }));
+// File uploads are larger: their routes parse the body themselves with a higher limit
+// (this parser running first would refuse them at 2 MB).
+const FILE_UPLOADS = [/^\/api\/attachments\/?$/, /^\/api\/patients\/[^/]+\/lab-reports\/?$/];
+const isJson = (req) => /^application\/(.+\+)?json/i.test(req.headers['content-type'] || '');
+app.use(express.json({
+  limit: '2mb', inflate: true,
+  type: (req) => isJson(req) && !(req.method === 'POST' && FILE_UPLOADS.some((re) => re.test(req.path))),
+  verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/api/webhooks/')) req.rawBody = buf; },
+}));
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'tiny' : 'dev', { skip: (req) => req.path === '/metrics' }));
 app.use(httpMetrics);
 app.use((_req, res, next) => { res.setHeader('X-Instance-Id', config.instanceId); next(); });
@@ -113,6 +122,8 @@ app.use((err, req, res, _next) => {
   // written for the user; only unexpected crashes are hidden behind the generic text.
   const intended = Boolean(err.status) && !err.type;
   if (status >= 500) console.error('[error]', req.method, req.path, intended ? err.message : err);
+  if (status === 413) return res.status(413).json({ error: 'The file is too large. Choose a smaller file (lab reports: up to 10 MB).' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'The request could not be read. Try again.' });
   res.status(status).json({ error: status >= 500 && !intended ? 'Something went wrong on the server. Try again.' : err.message });
 });
 

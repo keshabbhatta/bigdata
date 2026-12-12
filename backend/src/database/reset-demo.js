@@ -15,7 +15,7 @@ export async function resetDemo() {
   await withTransaction(async (client) => {
     const tables = (await client.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'
-        AND (table_name IN ('conflicts','sync_events','outbox','notifications','doctor_alerts','attachments','devices','password_resets','followup_reminders','patient_link_codes','link_attempts')
+        AND (table_name IN ('conflicts','sync_events','outbox','notifications','doctor_alerts','attachments','devices','password_resets','followup_reminders','patient_link_codes','link_attempts','lab_reports','stored_objects')
              OR left(table_name, 3) = 'an_')`,
     )).rows.map((r) => r.table_name);
     for (const t of tables) removed[t] = (await client.query(`DELETE FROM ${t}`)).rowCount;

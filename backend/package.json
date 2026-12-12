@@ -14,7 +14,7 @@
     "migrate": "node src/database/migrate.js",
     "seed": "node src/database/seed.js --force",
     "reset-demo": "node src/database/reset-demo.js",
-    "test": "node --test --test-concurrency=1 tests/sync.test.js tests/workflow.test.js"
+    "test": "node --test --test-concurrency=1 tests/sync.test.js tests/workflow.test.js tests/labReports.test.js tests/storage.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

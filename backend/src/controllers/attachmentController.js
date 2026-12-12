@@ -82,8 +82,9 @@ export async function download(req, res) {
   if (!a || (req.user.role === 'patient' && !a.sent_to_patient_at) || !await accessibleRecord(req.user, a.record_id)) {
     return res.status(404).json({ error: 'File not found.' });
   }
-  const buf = await getObject('attachments', a.object_key);
+  const buf = await getObject('attachments', a.object_key, a.storage);
   res.setHeader('Content-Type', a.content_type || 'application/octet-stream');
   res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${a.filename}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
   res.send(buf);
 }

@@ -11,6 +11,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { RecordForm, PATIENT_FIELDS, PREGNANCY_FIELDS, VISIT_FIELDS, REPORT_FIELDS, FOLLOWUP_FIELDS } from '../components/RecordForm.jsx';
 import { FollowUps } from '../components/FollowUps.jsx';
 import { AccountPanel, useAccountStatus } from '../components/AccountPanel.jsx';
+import { PatientLabReports } from '../components/LabReports.jsx';
 import { ConditionBadge } from '../components/Condition.jsx';
 import { useAuth, isStaff } from '../context/AuthContext.jsx';
 import { ConflictCard } from '../components/ConflictCard.jsx';
@@ -39,12 +40,18 @@ function Vital({ label, value, unit, bad }) {
   );
 }
 
+// Documents (photos of ANC cards, lab report PDFs) kept on the server. A doctor sends one to
+// the patient's own account with "Send to patient"; it then shows on the patient's dashboard.
 function Attachments({ recordId, staff, account }) {
   const sync = useSync();
   const toast = useToast();
   const [items, setItems] = useState(null);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = () => api.attachments(recordId).then((r) => setItems(r.attachments)).catch(() => setItems(null));
+  const [justUploaded, setJustUploaded] = useState('');
+  const load = () => api.attachments(recordId)
+    .then((r) => { setItems(r.attachments); setError(''); })
+    .catch((e) => setError(e.offline ? t('Documents need a connection') : tMsg(e.message)));
   useEffect(() => { if (!sync.isOffline) load(); }, [recordId, sync.isOffline]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upload = async (e) => {
@@ -59,11 +66,14 @@ function Attachments({ recordId, staff, account }) {
         r.onerror = rej;
         r.readAsDataURL(file);
       });
-      await api.upload(recordId, file, dataBase64);
-      toast(t('File uploaded to object storage.'));
+      const saved = await api.upload(recordId, file, dataBase64);
+      // Show it at once (with its Send button), then refresh from the server.
+      setItems((list) => [{ id: saved.id, filename: saved.filename, size_bytes: saved.size, created_at: new Date().toISOString(), sent_to_patient_at: null }, ...(list || []).filter((x) => x.id !== saved.id)]);
+      setJustUploaded(saved.id);
+      toast(staff ? t('Document uploaded. Press Send to patient so the patient can see it.') : t('Document uploaded. A doctor can send it to the patient.'));
       load();
     } catch (err) {
-      toast(tMsg(err.message), 'bad');
+      toast(err.offline ? t('Uploading needs an internet connection.') : tMsg(err.message), 'bad');
     } finally {
       setBusy(false);
     }
@@ -77,11 +87,15 @@ function Attachments({ recordId, staff, account }) {
     }
   };
   const [sending, setSending] = useState('');
-  const linked = account?.status === 'linked';
+  // Known to have no linked account: sending is not possible yet. Unknown: the server checks.
+  const noAccount = Boolean(account) && account.status !== 'linked';
   const send = async (a) => {
+    if (sending) return;
     setSending(a.id);
     try {
-      await api.sendAttachment(a.id);
+      const r = await api.sendAttachment(a.id);
+      setItems((list) => (list || []).map((x) => (x.id === a.id ? { ...x, sent_to_patient_at: r.sentToPatientAt, sent_to_patient_by: r.sentToPatientBy || x.sent_to_patient_by } : x)));
+      setJustUploaded('');
       toast(t('Document sent. The patient can now view and download it in their account.'));
       load();
     } catch (err) {
@@ -103,12 +117,14 @@ function Attachments({ recordId, staff, account }) {
       </PanelHead>
       {sync.isOffline ? (
         <Empty title={t('Documents need a connection')}>{t('Photos of ANC cards and lab reports are kept on the server, not on the phone.')}</Empty>
+      ) : error && !items?.length ? (
+        <Empty title={t('Unable to load documents. Please try again.')} action={<Button size="sm" variant="ghost" onClick={load}>{t('Try again')}</Button>}>{error}</Empty>
       ) : !items?.length ? (
         <Empty title={t('No documents')}>{t('Upload a photo of the ANC card or a lab report.')}</Empty>
       ) : (
         <ul>
           {items.map((a) => (
-            <li key={a.id} className="border-t border-line-soft px-5 py-3 first:border-t-0">
+            <li key={a.id} className={cx('border-t border-line-soft px-5 py-3 first:border-t-0', justUploaded === a.id && 'bg-pine-wash/50')}>
               <div className="flex items-center gap-3">
                 <Paperclip size={16} className="flex-none text-ink-soft" />
                 <button type="button" className="min-w-0 cursor-pointer truncate font-semibold text-pine" onClick={() => open(a.id)}>{a.filename}</button>
@@ -122,12 +138,14 @@ function Attachments({ recordId, staff, account }) {
                   </>
                 ) : staff ? (
                   <>
-                    <Button size="sm" variant="electric" onClick={() => send(a)} disabled={Boolean(sending) || !linked}>
+                    <Button size="sm" variant="electric" onClick={() => send(a)} disabled={Boolean(sending) || noAccount}>
                       <Send size={14} /> {sending === a.id ? t('Sending…') : t('Send to patient')}
                     </Button>
-                    {account && !linked && <span className="text-[13px] text-ink-soft">{t('The patient has not created an account yet.')}</span>}
+                    {noAccount
+                      ? <span className="text-[13px] text-ink-soft">{t('The patient has not created an account yet.')}</span>
+                      : <span className="text-[13px] text-ink-soft">{t('Not sent to the patient yet')}</span>}
                   </>
-                ) : <span className="text-[13px] text-ink-soft">{t('Not sent to the patient yet')}</span>}
+                ) : <span className="text-[13px] text-ink-soft">{t('Not sent to the patient yet. A doctor can send it.')}</span>}
               </div>
             </li>
           ))}
@@ -488,6 +506,7 @@ export function PatientDetail() {
           )}
           <FollowUps followups={followups} onSchedule={() => setForm({ kind: 'followup' })} onEdit={(r) => setForm({ kind: 'followup', record: r })} />
           <AccountPanel patient={patient} status={account} reload={reloadAccount} />
+          {staff && <PatientLabReports patient={patient} account={account} />}
           <Attachments recordId={patient.id} staff={staff} account={account} />
         </div>
       </div>

@@ -1,14 +1,17 @@
 // What a patient sees: her own record only, read-only, available offline.
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarClock, AlertTriangle, ShieldCheck, KeyRound, Download, FileText, FlaskConical, Paperclip } from 'lucide-react';
-import { db } from '../offline/indexedDB.js';
+import { useSearchParams } from 'react-router-dom';
+import { CalendarClock, AlertTriangle, ShieldCheck, KeyRound, Download, FileText, FlaskConical, Paperclip, Eye, RotateCcw } from 'lucide-react';
+import { db, getMeta, setMeta } from '../offline/indexedDB.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 import { syncEngine } from '../offline/syncEngine.js';
 import { useSync } from '../context/SyncContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { LabStatusBadge, ReportViewer, errorText, saveBlob } from '../components/LabReports.jsx';
 import { gestationalWeeks, ANAEMIA_HB } from '../../../shared/schema.js';
-import { Badge, Button, Empty, Input, Panel, PanelHead, cx } from '../components/ui.jsx';
+import { Badge, Button, Empty, Input, Panel, PanelHead, SkeletonRows, cx } from '../components/ui.jsx';
 import { bytes, daysFromToday, formatDate, formatDateTime } from '../utils/format.js';
 import { t, tMsg, num } from '../i18n/index.jsx';
 
@@ -23,71 +26,169 @@ const DANGER_SIGNS = [
   'Water breaks before labour',
 ];
 
-// Documents (lab report photos, PDFs) a doctor sent to this patient. They are kept on the
-// server, so they need a connection; the list refreshes after every sync.
-function SharedFiles() {
-  const sync = useSync();
-  const [files, setFiles] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState('');
-  useEffect(() => {
-    if (sync.isOffline) return undefined;
-    let active = true;
-    api.myDocuments()
-      .then((r) => { if (active) { setFiles(r.attachments); setError(''); } })
-      .catch((e) => { if (active && !e.offline) setError(e.message); });
-    return () => { active = false; };
-  }, [sync.isOffline, sync.lastSyncAt]);
+// Documents & lab reports a doctor sent to this patient. The files are kept on the server
+// (never on a public address), so opening one needs a connection. The list itself is also
+// kept on this phone, so it can be read offline; it refreshes after every sync.
+const CACHE_KEY = 'myDocuments';
 
-  const fetchFile = async (file, action) => {
-    setBusy(`${action}:${file.id}`);
-    setError('');
-    try {
-      const url = URL.createObjectURL(await api.download(file.id));
-      if (action === 'open') {
-        window.open(url, '_blank');
-      } else {
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = file.filename;
-        document.body.append(link);
-        link.click();
-        link.remove();
-      }
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (e) {
-      setError(e.offline ? t('Documents need an internet connection.') : e.message);
-    } finally {
-      setBusy('');
+function PatientDocuments() {
+  const sync = useSync();
+  const toast = useToast();
+  const [params, setParams] = useSearchParams();
+  const [state, setState] = useState({ reports: null, documents: null, error: '', loading: true, cachedAt: null });
+  const [tick, setTick] = useState(0);
+  const [viewing, setViewing] = useState(null);
+  const [busy, setBusy] = useState('');
+
+  // The copy saved on this phone, shown at once (and when offline).
+  useEffect(() => {
+    getMeta(CACHE_KEY).then((c) => {
+      if (c) setState((s) => (s.reports ? s : { ...s, reports: c.reports, documents: c.documents, cachedAt: c.at }));
+    }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (sync.isOffline) { setState((s) => ({ ...s, loading: false })); return undefined; }
+    let active = true;
+    setState((s) => ({ ...s, loading: true, error: '' }));
+    Promise.all([api.myLabReports(), api.myDocuments()])
+      .then(([r, d]) => {
+        if (!active) return;
+        setState({ reports: r.reports, documents: d.attachments, error: '', loading: false, cachedAt: null });
+        setMeta(CACHE_KEY, { reports: r.reports, documents: d.attachments, at: Date.now() }).catch(() => {});
+      })
+      .catch((e) => { if (active) setState((s) => ({ ...s, loading: false, error: errorText(e) })); });
+    return () => { active = false; };
+  }, [sync.isOffline, sync.lastSyncAt, tick]);
+
+  const setStatus = (id, changes) => setState((s) => {
+    const reports = (s.reports || []).map((r) => (r.id === id ? { ...r, ...changes } : r));
+    setMeta(CACHE_KEY, { reports, documents: s.documents, at: Date.now() }).catch(() => {});
+    return { ...s, reports };
+  });
+
+  // Opened from the "new lab report" alert: show that report.
+  const wanted = params.get('report');
+  useEffect(() => {
+    if (!wanted || !state.reports) return;
+    const r = state.reports.find((x) => x.id === wanted);
+    if (r && !sync.isOffline) setViewing(r);
+    else if (r) toast(t('Opening a report needs an internet connection.'), 'bad');
+    else if (!state.loading) toast(t('This report is not available.'), 'bad');
+    if (r || !state.loading) {
+      setParams({}, { replace: true });
+      setTimeout(() => document.getElementById('documents')?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
+  }, [wanted, state.reports, state.loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadForView = async (r) => {
+    const blob = await api.labReportFile(r.id, { mine: true });
+    // The server marked it viewed; fetch the record so the status shown is the server's.
+    api.openMyLabReport(r.id).then((res) => setStatus(r.id, res.report)).catch(() => {});
+    return blob;
+  };
+  const download = async (r) => {
+    setBusy(`dl:${r.id}`);
+    try {
+      saveBlob(await api.labReportFile(r.id, { mine: true, download: true }), r.fileName);
+      setStatus(r.id, { status: 'downloaded', downloadedAt: r.downloadedAt || new Date().toISOString() });
+      toast(t('Report downloaded successfully.'));
+    } catch (e) {
+      toast(errorText(e), 'bad');
+    } finally { setBusy(''); }
+  };
+  const fetchDoc = async (file, action) => {
+    setBusy(`${action}:${file.id}`);
+    try {
+      const blob = await api.download(file.id);
+      if (action === 'open') {
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } else saveBlob(blob, file.filename);
+    } catch (e) {
+      toast(errorText(e), 'bad');
+    } finally { setBusy(''); }
   };
 
-  if (!files?.length && !error) return null;
+  const reports = state.reports || [];
+  const documents = state.documents || [];
+  const fresh = reports.filter((r) => r.status === 'sent').length;
+  const total = reports.length + documents.length;
+  const offline = sync.isOffline;
+
   return (
-    <Panel className="border-sky/30">
-      <PanelHead title={t('Documents from your doctor')} hint={files ? t('{n} files', { n: files.length }) : ''} />
-      {error && <p role="alert" className="mx-5 mt-3 rounded-md bg-lali-wash px-3 py-2 text-sm text-lali-deep">{tMsg(error)}</p>}
-      <ul>
-        {(files || []).map((file) => (
-          <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-soft px-5 py-3 first:border-t-0">
-            <Paperclip size={16} className="flex-none text-sky" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold">{file.filename}</div>
-              <div className="text-[13px] text-ink-soft">
-                {bytes(file.size_bytes)} · {t('Sent on {date}', { date: formatDateTime(file.sent_to_patient_at) })}{file.sent_to_patient_by ? ` · ${file.sent_to_patient_by}` : ''}
+    <Panel id="documents" className="scroll-mt-20 border-sky/30">
+      <PanelHead title={t('Documents & Lab Reports')} icon={FlaskConical} hint={state.reports ? (total === 1 ? t('1 file') : t('{n} files', { n: total })) : ''}>
+        {fresh > 0 && <Badge tone="lali">{fresh === 1 ? t('1 new') : t('{n} new', { n: fresh })}</Badge>}
+      </PanelHead>
+      {offline && state.reports && (
+        <p className="mx-5 mt-3 rounded-md bg-marigold-wash px-3 py-2 text-sm text-marigold-deep">
+          {t('You are offline. This is the list saved on this phone; opening or downloading a report needs an internet connection.')}
+        </p>
+      )}
+      {state.error && state.reports && (
+        <div role="alert" className="mx-5 mt-3 flex flex-wrap items-center gap-2 rounded-md bg-lali-wash px-3 py-2 text-sm text-lali-deep">
+          {t('Unable to load reports. Please try again.')}
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setTick((n) => n + 1)}><RotateCcw size={14} /> {t('Try again')}</Button>
+        </div>
+      )}
+      {!state.reports ? (
+        state.loading ? <SkeletonRows rows={2} />
+          : offline ? <Empty title={t('Documents need an internet connection.')}>{t('Connect to the internet to see the reports your doctor sent you.')}</Empty>
+            : (
+              <Empty title={t('Unable to load reports. Please try again.')} action={<Button size="sm" variant="ghost" onClick={() => setTick((n) => n + 1)}><RotateCcw size={14} /> {t('Try again')}</Button>}>
+                {state.error}
+              </Empty>
+            )
+      ) : total === 0 ? (
+        <Empty title={t('No lab reports available yet.')}>{t('When your doctor sends you a lab report, it appears here and you are notified.')}</Empty>
+      ) : (
+        <ul className="mt-1">
+          {reports.map((r) => (
+            <li key={r.id} className={cx('border-t border-line-soft px-5 py-3.5 first:border-t-0', r.status === 'sent' && 'bg-sky-wash/40')}>
+              <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+                <FlaskConical size={18} className="mt-0.5 flex-none text-sky" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2"><b className="break-words">{r.title}</b><LabStatusBadge status={r.status} patientView /></div>
+                  <div className="text-sm text-ink-2">{[r.testType, r.laboratoryName].filter(Boolean).join(' · ') || t('Lab report')}</div>
+                  <div className="text-[13px] text-ink-soft">
+                    {[r.reportDate && t('Report date {date}', { date: formatDate(r.reportDate) }), r.doctorName && t('Doctor: {name}', { name: r.doctorName }),
+                      t('Sent on {date}', { date: formatDateTime(r.sentAt || r.uploadedAt) })].filter(Boolean).join(' · ')}
+                  </div>
+                  {r.remarks && <p className="mt-1.5 rounded-lg bg-paper px-3 py-2 text-sm whitespace-pre-line text-ink-2"><b className="block text-ink">{t("Doctor's remarks")}</b>{r.remarks}</p>}
+                </div>
               </div>
-            </div>
-            <div className="flex gap-2">
-              <Button size="sm" variant="ghost" onClick={() => fetchFile(file, 'open')} disabled={Boolean(busy)}>
-                <FileText size={14} /> {busy === `open:${file.id}` ? t('Opening…') : t('View')}
-              </Button>
-              <Button size="sm" onClick={() => fetchFile(file, 'download')} disabled={Boolean(busy)}>
-                <Download size={14} /> {busy === `download:${file.id}` ? t('Downloading…') : t('Download')}
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
+              <div className="mt-2 flex flex-wrap gap-2 pl-7">
+                <Button size="sm" variant="ghost" onClick={() => setViewing(r)} disabled={offline || Boolean(busy)}><Eye size={14} /> {t('View report')}</Button>
+                <Button size="sm" onClick={() => download(r)} disabled={offline || Boolean(busy)}>
+                  <Download size={14} /> {busy === `dl:${r.id}` ? t('Downloading…') : t('Download')}
+                </Button>
+                <span className="self-center text-[12px] text-ink-soft">{r.fileType === 'application/pdf' ? 'PDF' : r.fileType === 'image/png' ? 'PNG' : 'JPG'} · {bytes(r.fileSize)}</span>
+              </div>
+            </li>
+          ))}
+          {documents.map((file) => (
+            <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-soft px-5 py-3 first:border-t-0">
+              <Paperclip size={16} className="flex-none text-sky" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-semibold">{file.filename}</div>
+                <div className="text-[13px] text-ink-soft">
+                  {bytes(file.size_bytes)} · {t('Sent on {date}', { date: formatDateTime(file.sent_to_patient_at) })}{file.sent_to_patient_by ? ` · ${file.sent_to_patient_by}` : ''}
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" variant="ghost" onClick={() => fetchDoc(file, 'open')} disabled={offline || Boolean(busy)}>
+                  <FileText size={14} /> {busy === `open:${file.id}` ? t('Opening…') : t('View')}
+                </Button>
+                <Button size="sm" onClick={() => fetchDoc(file, 'download')} disabled={offline || Boolean(busy)}>
+                  <Download size={14} /> {busy === `download:${file.id}` ? t('Downloading…') : t('Download')}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {viewing && <ReportViewer report={viewing} load={() => loadForView(viewing)} onDownload={() => download(viewing)} onClose={() => setViewing(null)} />}
     </Panel>
   );
 }
@@ -292,7 +393,7 @@ export function MyHealth() {
             </Panel>
           )}
 
-          <SharedFiles />
+          <PatientDocuments />
 
           {data.followups?.length > 0 && (
             <Panel className="border-pine/30">

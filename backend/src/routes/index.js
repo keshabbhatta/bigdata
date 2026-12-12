@@ -13,6 +13,7 @@ import * as patients from '../controllers/patientController.js';
 import * as sync from '../controllers/syncController.js';
 import * as admin from '../controllers/adminController.js';
 import * as attachments from '../controllers/attachmentController.js';
+import * as labReports from '../services/labReportService.js';
 import { listConflicts, resolveConflict } from '../services/conflictService.js';
 import { getAnalytics } from '../services/analyticsService.js';
 import * as reference from '../database/referenceData.js';
@@ -84,9 +85,10 @@ api.post('/sync/pull', h(sync.pull));
 api.get('/sync/status', h(sync.status));
 
 api.get('/doctors', staffOrWorker, h(care.listDoctors));
-// Doctors get alerts to act on; health workers get told when a doctor resolves their conflict.
-api.get('/alerts', staffOrWorker, h(async (req, res) => res.json(await listAlerts(req.user.id))));
-api.post('/alerts/read', staffOrWorker, h(async (req, res) => { await markRead(req.user.id, req.body || {}); res.json({ ok: true }); }));
+// Doctors get alerts to act on; health workers get told when a doctor resolves their conflict;
+// patients get told when a doctor sends them a lab report. Each person only ever sees their own.
+api.get('/alerts', h(async (req, res) => res.json(await listAlerts(req.user.id))));
+api.post('/alerts/read', h(async (req, res) => { await markRead(req.user.id, req.body || {}); res.json({ ok: true }); }));
 api.get('/lab/status', requireRole('admin', 'supervisor'), lab.labStatus);
 api.get('/notifications', requireRole('admin', 'supervisor'), h(care.listNotifications));
 api.post('/notifications', requireRole('admin', 'supervisor'), h(care.sendNotification));
@@ -105,6 +107,32 @@ api.get('/me/documents', h(attachments.mine));
 api.post('/attachments/:id/send', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await sendAttachmentToPatient(req.user, req.params.id, req.ip))));
 api.get('/attachments/:id', h(attachments.download));
 api.get('/records/:recordId/attachments', h(attachments.listForRecord));
+
+// Lab reports (see services/labReportService.js). Doctors upload a report for a patient and
+// send it to the patient's account; patients view and download only their own sent reports.
+const doctor = requireRole('admin', 'supervisor');
+const patientOnly = (req, res, next) => (req.user?.role === 'patient' ? next() : res.status(403).json({ error: 'Only a patient account can open this.' }));
+function sendReportFile(res, { report, buffer }, download) {
+  const ascii = report.file_name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
+  res.setHeader('Content-Type', report.file_type);
+  res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(report.file_name)}`);
+  // Medical documents: never kept by shared caches or proxies.
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.end(buffer);
+}
+api.get('/lab-reports', doctor, h(async (req, res) => res.json(await labReports.listForStaff(req.user, req.query))));
+api.get('/patients/:id/lab-reports', doctor, h(async (req, res) => res.json(await labReports.listForStaff(req.user, { ...req.query, patientId: req.params.id }))));
+api.get('/patients/:id/health-workers', doctor, h(async (req, res) => res.json(await labReports.healthWorkersFor(req.user, req.params.id))));
+api.post('/patients/:id/lab-reports', doctor, express.json({ limit: '15mb' }), h(async (req, res) => res.status(201).json(await labReports.uploadReport(req.user, req.params.id, req.body, req.ip))));
+api.post('/lab-reports/:id/send', doctor, h(async (req, res) => res.json(await labReports.sendReport(req.user, req.params.id, req.ip))));
+api.get('/lab-reports/:id/file', doctor, h(async (req, res) => sendReportFile(res, await labReports.staffFile(req.user, req.params.id), Boolean(req.query.download))));
+api.get('/me/lab-reports', patientOnly, h(async (req, res) => res.json(await labReports.listForPatient(req.user))));
+api.get('/me/lab-reports/:id', patientOnly, h(async (req, res) => res.json(await labReports.openForPatient(req.user, req.params.id, req.ip))));
+api.get('/me/lab-reports/:id/file', patientOnly, h(async (req, res) => {
+  const download = Boolean(req.query.download);
+  sendReportFile(res, await labReports.patientFile(req.user, req.params.id, { download }, req.ip), download);
+}));
 
 const adminOnly = requireRole('admin');
 const staff = requireRole('admin', 'supervisor');

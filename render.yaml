@@ -22,6 +22,10 @@ services:
         generateValue: true
       - key: SEED_DEMO_DATA
         value: "true"
+      # Render's free disk is wiped on every deploy and restart: keep uploaded lab reports
+      # and documents in PostgreSQL so they are never lost.
+      - key: STORAGE_BACKEND
+        value: database
       - key: GOOGLE_CLIENT_ID
         sync: false          # optional: Continue with Google
       - key: GOOGLE_SITE_VERIFICATION
