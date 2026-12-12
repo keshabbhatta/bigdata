@@ -3,12 +3,12 @@
 // doctor's area with its delivery status, filtered by patient, date and status.
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Download, Eye, RotateCcw, Search, UserRound, X } from 'lucide-react';
+import { Download, Eye, RotateCcw, Search, Trash2, UserRound, X } from 'lucide-react';
 import { usePatients } from '../hooks/useRecords.js';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useAccountStatus } from '../components/AccountPanel.jsx';
-import { PatientLabReports, LabStatusBadge, ReportViewer, STATUS_OPTIONS, errorText, saveBlob } from '../components/LabReports.jsx';
+import { PatientLabReports, LabStatusBadge, ReportViewer, STATUS_OPTIONS, confirmDeleteText, errorText, saveBlob } from '../components/LabReports.jsx';
 import { Avatar, Badge, Button, Empty, Field, Input, PageHead, Panel, PanelHead, Select, SkeletonRows, Table } from '../components/ui.jsx';
 import { api } from '../services/api.js';
 import { formatDate, formatDateTime, wardName } from '../utils/format.js';
@@ -107,6 +107,15 @@ function History({ patients, refreshKey, onChanged }) {
   const download = async (r) => {
     try { saveBlob(await api.labReportFile(r.id, { download: true }), r.fileName); } catch (e) { toast(errorText(e), 'bad'); }
   };
+  const remove = async (r) => {
+    if (!window.confirm(confirmDeleteText(r))) return;
+    try {
+      await api.deleteLabReport(r.id);
+      setState((s) => ({ ...s, reports: (s.reports || []).filter((x) => x.id !== r.id) }));
+      toast(t('Lab report deleted.'));
+      onChanged?.();
+    } catch (e) { toast(errorText(e), 'bad'); }
+  };
   const reports = state.reports || [];
   const filtered = f.patientId || f.status || f.from || f.to;
 
@@ -148,6 +157,7 @@ function History({ patients, refreshKey, onChanged }) {
                 <div className="mt-2 flex gap-2">
                   <Button size="sm" variant="ghost" onClick={() => setViewing(r)}><Eye size={14} /> {t('View')}</Button>
                   <Button size="sm" variant="ghost" onClick={() => download(r)}><Download size={14} /> {t('Download')}</Button>
+                  <Button size="sm" variant="ghost" className="text-lali-deep" onClick={() => remove(r)}><Trash2 size={14} /> {t('Delete')}</Button>
                 </div>
               </li>
             ))}
@@ -169,6 +179,7 @@ function History({ patients, refreshKey, onChanged }) {
                     <div className="flex justify-end gap-1.5">
                       <Button size="sm" variant="ghost" onClick={() => setViewing(r)} aria-label={t('View')}><Eye size={14} /></Button>
                       <Button size="sm" variant="ghost" onClick={() => download(r)} aria-label={t('Download')}><Download size={14} /></Button>
+                      <Button size="sm" variant="ghost" className="text-lali-deep hover:border-lali" onClick={() => remove(r)} aria-label={t('Delete')} title={t('Delete')}><Trash2 size={14} /></Button>
                     </div>
                   </td>
                 </tr>

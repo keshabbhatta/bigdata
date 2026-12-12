@@ -4,7 +4,7 @@
 // so these screens need a connection. See backend/src/services/labReportService.js.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, Download, Eye, FileText, FlaskConical, ImageIcon, Plus, RotateCcw, Send, Upload, X } from 'lucide-react';
+import { CheckCircle2, Download, Eye, FileText, FlaskConical, ImageIcon, Plus, RotateCcw, Send, Trash2, Upload, X } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useSync } from '../context/SyncContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -27,6 +27,11 @@ export function LabStatusBadge({ status, patientView = false }) {
   const s = STATUS[status] || STATUS.uploaded;
   return <Badge tone={s.tone}>{t(s.label)}</Badge>;
 }
+
+/** The question asked before a lab report is deleted. */
+export const confirmDeleteText = (r) => (r.status === 'uploaded'
+  ? t('Delete the lab report "{title}"?', { title: r.title })
+  : t('Delete the lab report "{title}"? It was sent to the patient and will also disappear from their account.', { title: r.title }));
 
 /** Error text for the user: offline, or the server's message. */
 export const errorText = (e) => (e?.offline ? t('This needs an internet connection. Try again when you are online.') : tMsg(e?.message || ''));
@@ -335,6 +340,19 @@ export function StaffReportRow({ r, account, onChanged, showPatient = false }) {
       toast(errorText(e), 'bad');
     } finally { setSending(false); }
   };
+  const [deleting, setDeleting] = useState(false);
+  const remove = async () => {
+    if (deleting || !window.confirm(confirmDeleteText(r))) return;
+    setDeleting(true);
+    try {
+      await api.deleteLabReport(r.id);
+      toast(t('Lab report deleted.'));
+      onChanged?.();
+    } catch (e) {
+      toast(errorText(e), 'bad');
+      setDeleting(false);
+    }
+  };
   const linkedKnown = account !== undefined;
   const linked = account?.status === 'linked';
   return (
@@ -366,6 +384,9 @@ export function StaffReportRow({ r, account, onChanged, showPatient = false }) {
             {linkedKnown && account && !linked && <span className="text-[13px] text-ink-soft">{t('The patient has not created an account yet.')}</span>}
           </>
         )}
+        <Button size="sm" variant="ghost" className="ml-auto text-lali-deep hover:border-lali" onClick={remove} disabled={deleting || sync.isOffline}>
+          <Trash2 size={14} /> {deleting ? t('Deleting…') : t('Delete')}
+        </Button>
       </div>
       {viewing && (
         <ReportViewer report={r} load={() => api.labReportFile(r.id)} onDownload={download} onClose={() => setViewing(false)} />

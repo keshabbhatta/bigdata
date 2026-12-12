@@ -299,7 +299,41 @@ test('a PNG photo of a report is accepted too', async () => {
   assert.equal(r.report.fileName, 'urine.png');
 });
 
-test('root cause regression: "Documents from your doctor" loads for a linked patient', async () => {
+test('documents: a health worker deletes only their own unsent upload; a doctor deletes any, also from the patient\'s account', async () => {
+  const up = (token, name) => call('/attachments', { token, body: { recordId: s.bishnu, filename: name, contentType: 'application/pdf', dataBase64: s.pdf.toString('base64') } });
+  const own = await up(s.sita, 'duplicate.pdf');
+  assert.equal(own.status, 201, own.error);
+  const docs = await up(s.doc, 'cbc-photo.pdf');
+  assert.equal(docs.status, 201, docs.error);
+  // Patients and other patients can never delete.
+  assert.equal((await call(`/attachments/${own.id}`, { token: s.bishnuToken, method: 'DELETE' })).status, 404);
+  assert.equal((await call(`/attachments/${own.id}`, { method: 'DELETE' })).status, 401);
+  // A health worker cannot delete a doctor's upload, but can delete their own duplicate.
+  assert.equal((await call(`/attachments/${docs.id}`, { token: s.sita, method: 'DELETE' })).status, 403);
+  assert.equal((await call(`/attachments/${own.id}`, { token: s.sita, method: 'DELETE' })).status, 200);
+  assert.equal((await query('SELECT count(*)::int AS n FROM attachments WHERE id = $1', [own.id])).rows[0].n, 0);
+  // Sent to the patient, then deleted by the doctor: gone from the patient's dashboard too.
+  assert.equal((await call(`/attachments/${docs.id}/send`, { token: s.doc, body: {} })).status, 200);
+  assert.ok((await call('/me/documents', { token: s.bishnuToken })).attachments.some((a) => a.id === docs.id));
+  assert.equal((await call(`/attachments/${docs.id}`, { token: s.doc, method: 'DELETE' })).status, 200);
+  assert.ok(!(await call('/me/documents', { token: s.bishnuToken })).attachments.some((a) => a.id === docs.id));
+  assert.equal((await call(`/attachments/${docs.id}`, { token: s.bishnuToken, raw: true })).status, 404);
+  assert.equal((await call(`/attachments/${docs.id}`, { token: s.doc, method: 'DELETE' })).status, 404, 'deleting twice is a plain 404');
+});
+
+test('lab reports: only a doctor deletes; a sent report disappears from the patient\'s account with its alert', async () => {
+  assert.equal((await call(`/lab-reports/${s.report.id}`, { token: s.bishnuToken, method: 'DELETE' })).status, 403);
+  assert.equal((await call(`/lab-reports/${s.report.id}`, { token: s.sita, method: 'DELETE' })).status, 403);
+  const r = await call(`/lab-reports/${s.report.id}`, { token: s.doc, method: 'DELETE' });
+  assert.equal(r.status, 200, r.error);
+  assert.ok(!(await call('/me/lab-reports', { token: s.bishnuToken })).reports.some((x) => x.id === s.report.id));
+  assert.equal((await call(`/me/lab-reports/${s.report.id}/file`, { token: s.bishnuToken, raw: true })).status, 404);
+  assert.ok(!(await call('/alerts', { token: s.bishnuToken })).alerts.some((a) => a.data?.reportId === s.report.id));
+  assert.equal((await query('SELECT count(*)::int AS n FROM lab_reports WHERE id = $1', [s.report.id])).rows[0].n, 0);
+  assert.equal((await query("SELECT count(*)::int AS n FROM audit_log WHERE action = 'lab_report.delete' AND target = $1", [s.report.id])).rows[0].n, 1);
+});
+
+test('root cause regression:"Documents from your doctor" loads for a linked patient', async () => {
   const r = await call('/me/documents', { token: s.bishnuToken });
   assert.equal(r.status, 200, r.error);
   assert.ok(Array.isArray(r.attachments));

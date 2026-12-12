@@ -42,7 +42,7 @@ function Vital({ label, value, unit, bad }) {
 
 // Documents (photos of ANC cards, lab report PDFs) kept on the server. A doctor sends one to
 // the patient's own account with "Send to patient"; it then shows on the patient's dashboard.
-function Attachments({ recordId, staff, account }) {
+function Attachments({ recordId, staff, account, userId }) {
   const sync = useSync();
   const toast = useToast();
   const [items, setItems] = useState(null);
@@ -84,6 +84,25 @@ function Attachments({ recordId, staff, account }) {
       window.open(URL.createObjectURL(blob), '_blank');
     } catch (err) {
       toast(tMsg(err.message), 'bad');
+    }
+  };
+  const [deleting, setDeleting] = useState('');
+  // Doctors may delete any document; health workers only their own upload not sent yet.
+  const canDelete = (a) => staff || (a.uploaded_by_id === userId && !a.sent_to_patient_at);
+  const remove = async (a) => {
+    const question = a.sent_to_patient_at
+      ? t('Delete {file}? It was sent to the patient and will also disappear from their account.', { file: a.filename })
+      : t('Delete {file}?', { file: a.filename });
+    if (deleting || !window.confirm(question)) return;
+    setDeleting(a.id);
+    try {
+      await api.deleteAttachment(a.id);
+      setItems((list) => (list || []).filter((x) => x.id !== a.id));
+      toast(t('Document deleted.'));
+    } catch (err) {
+      toast(err.offline ? t('Deleting needs an internet connection.') : tMsg(err.message), 'bad');
+    } finally {
+      setDeleting('');
     }
   };
   const [sending, setSending] = useState('');
@@ -146,6 +165,11 @@ function Attachments({ recordId, staff, account }) {
                       : <span className="text-[13px] text-ink-soft">{t('Not sent to the patient yet')}</span>}
                   </>
                 ) : <span className="text-[13px] text-ink-soft">{t('Not sent to the patient yet. A doctor can send it.')}</span>}
+                {canDelete(a) && (
+                  <Button size="sm" variant="ghost" className="ml-auto text-lali-deep hover:border-lali" onClick={() => remove(a)} disabled={Boolean(deleting)} aria-label={t('Delete {file}', { file: a.filename })}>
+                    <Trash2 size={14} /> {deleting === a.id ? t('Deleting…') : t('Delete')}
+                  </Button>
+                )}
               </div>
             </li>
           ))}
@@ -507,7 +531,7 @@ export function PatientDetail() {
           <FollowUps followups={followups} onSchedule={() => setForm({ kind: 'followup' })} onEdit={(r) => setForm({ kind: 'followup', record: r })} />
           <AccountPanel patient={patient} status={account} reload={reloadAccount} />
           {staff && <PatientLabReports patient={patient} account={account} />}
-          <Attachments recordId={patient.id} staff={staff} account={account} />
+          <Attachments recordId={patient.id} staff={staff} account={account} userId={user.id} />
         </div>
       </div>
 

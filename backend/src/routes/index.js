@@ -106,6 +106,7 @@ api.post('/attachments', staffOrWorker, express.json({ limit: '8mb' }), h(attach
 api.get('/me/documents', h(attachments.mine));
 api.post('/attachments/:id/send', requireRole('admin', 'supervisor'), h(async (req, res) => res.json(await sendAttachmentToPatient(req.user, req.params.id, req.ip))));
 api.get('/attachments/:id', h(attachments.download));
+api.delete('/attachments/:id', h(attachments.remove));
 api.get('/records/:recordId/attachments', h(attachments.listForRecord));
 
 // Lab reports (see services/labReportService.js). Doctors upload a report for a patient and
@@ -125,6 +126,7 @@ api.get('/lab-reports', doctor, h(async (req, res) => res.json(await labReports.
 api.get('/patients/:id/lab-reports', doctor, h(async (req, res) => res.json(await labReports.listForStaff(req.user, { ...req.query, patientId: req.params.id }))));
 api.get('/patients/:id/health-workers', doctor, h(async (req, res) => res.json(await labReports.healthWorkersFor(req.user, req.params.id))));
 api.post('/patients/:id/lab-reports', doctor, express.json({ limit: '15mb' }), h(async (req, res) => res.status(201).json(await labReports.uploadReport(req.user, req.params.id, req.body, req.ip))));
+api.delete('/lab-reports/:id', doctor, h(async (req, res) => res.json(await labReports.deleteReport(req.user, req.params.id, req.ip))));
 api.post('/lab-reports/:id/send', doctor, h(async (req, res) => res.json(await labReports.sendReport(req.user, req.params.id, req.ip))));
 api.get('/lab-reports/:id/file', doctor, h(async (req, res) => sendReportFile(res, await labReports.staffFile(req.user, req.params.id), Boolean(req.query.download))));
 api.get('/me/lab-reports', patientOnly, h(async (req, res) => res.json(await labReports.listForPatient(req.user))));

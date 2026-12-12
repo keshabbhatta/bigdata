@@ -258,6 +258,23 @@ export async function sendReport(user, id, ip) {
   return { report: shape(await staffReport(user, id)), ...(sent ? {} : { already: true }) };
 }
 
+/**
+ * A doctor deletes a lab report (e.g. uploaded twice or for the wrong patient). If it was
+ * sent, it also disappears from the patient's dashboard and its alert is removed.
+ * The deletion is kept in the audit log.
+ */
+export async function deleteReport(user, id, ip) {
+  const r = await staffReport(user, id);
+  const f = (await query('SELECT storage, storage_key FROM lab_reports WHERE id = $1', [r.id])).rows[0];
+  await withTransaction(async (client) => {
+    await client.query('DELETE FROM lab_reports WHERE id = $1', [r.id]);
+    await client.query("DELETE FROM doctor_alerts WHERE kind = 'lab_report' AND data->>'reportId' = $1", [r.id]);
+  });
+  await deleteObject(BUCKET, f.storage_key, f.storage).catch((e) => console.warn('[lab-reports] file not removed from storage:', e.message));
+  await audit(user, 'lab_report.delete', r.id, { patientId: r.patient_id, title: r.report_title, status: r.status }, ip);
+  return { ok: true, id: r.id };
+}
+
 /** The report file for staff (does not change the patient's status). */
 export async function staffFile(user, id) {
   const r = await staffReport(user, id);

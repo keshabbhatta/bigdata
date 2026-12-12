@@ -153,6 +153,8 @@ export const api = {
   patientHealthWorkers: (patientId) => request(`/patients/${patientId}/health-workers`, { timeout: 12000 }),
   uploadLabReport: (patientId, body, onProgress) => uploadJson(`/patients/${patientId}/lab-reports`, body, onProgress),
   sendLabReport: (id) => request(`/lab-reports/${id}/send`, { body: {} }),
+  deleteLabReport: (id) => request(`/lab-reports/${id}`, { method: 'DELETE' }),
+  deleteAttachment: (id) => request(`/attachments/${id}`, { method: 'DELETE' }),
   // Patients: only their own reports that a doctor sent them.
   myLabReports: () => request('/me/lab-reports'),
   openMyLabReport: (id) => request(`/me/lab-reports/${id}`),

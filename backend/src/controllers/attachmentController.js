@@ -3,7 +3,7 @@
 // out of the transactional database).
 import { query } from '../database/pool.js';
 import { canAccessWard, audit } from '../middleware/auth.js';
-import { putObject, getObject } from '../services/storageService.js';
+import { putObject, getObject, deleteObject } from '../services/storageService.js';
 import { canonicalPatientId, patientGroup } from '../services/syncService.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -26,7 +26,7 @@ async function accessibleRecord(user, recordId) {
 }
 
 const COLUMNS = `a.id, a.record_id, a.filename, a.content_type, a.size_bytes, a.storage, a.created_at,
-  a.sent_to_patient_at, a.sent_to_patient_by, u.full_name AS uploaded_by`;
+  a.sent_to_patient_at, a.sent_to_patient_by, u.full_name AS uploaded_by, a.uploaded_by AS uploaded_by_id`;
 
 export async function upload(req, res) {
   const { recordId, filename, contentType, dataBase64 } = req.body || {};
@@ -87,4 +87,23 @@ export async function download(req, res) {
   res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${a.filename}"`);
   res.setHeader('Cache-Control', 'private, no-store');
   res.send(buf);
+}
+
+const STAFF = ['admin', 'supervisor'];
+
+/**
+ * Delete a document. Doctors: any document in their area. Health workers: only their own
+ * upload that was not sent to the patient yet (e.g. a duplicate). Patients: never.
+ * A sent document disappears from the patient's dashboard too. Kept in the audit log.
+ */
+export async function remove(req, res) {
+  const a = /^[0-9a-f-]{36}$/i.test(req.params.id) ? (await query('SELECT * FROM attachments WHERE id = $1', [req.params.id])).rows[0] : null;
+  if (!a || req.user.role === 'patient' || !canAccessWard(req.user, a.ward)) return res.status(404).json({ error: 'File not found.' });
+  if (!STAFF.includes(req.user.role) && (a.uploaded_by !== req.user.id || a.sent_to_patient_at)) {
+    return res.status(403).json({ error: 'Only a doctor can delete this document. You can delete your own uploads that were not sent yet.' });
+  }
+  await query('DELETE FROM attachments WHERE id = $1', [a.id]);
+  await deleteObject('attachments', a.object_key, a.storage).catch((e) => console.warn('[attachments] file not removed from storage:', e.message));
+  await audit(req.user, 'attachment.delete', a.id, { recordId: a.record_id, filename: a.filename, wasSent: Boolean(a.sent_to_patient_at) }, req.ip);
+  res.json({ ok: true, id: a.id });
 }
